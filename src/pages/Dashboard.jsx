@@ -1,4 +1,5 @@
 import React from "react";
+import { useNavigate } from "react-router-dom";
 import { FolderPlus, ArrowRightLeft, PlusSquare, ChevronRight, ArrowUpRight } from "lucide-react";
 
 function StockRing({ percent, label, sublabel, color }) {
@@ -111,19 +112,30 @@ function CriticalStockTable() {
 }
 
 function QuickOperations() {
+  const navigate = useNavigate();
+
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-5 w-full lg:w-72 shrink-0">
       <h3 className="text-sm font-semibold text-gray-800 mb-4">Quick Operations</h3>
       <div className="space-y-3">
-        <button className="w-full flex items-center justify-between bg-blue-900 text-white text-sm font-semibold px-4 py-3 rounded-md hover:bg-blue-800 transition-colors">
+        <button
+          onClick={() => navigate("/purchasing?action=create-po")}
+          className="w-full flex items-center justify-between bg-blue-900 text-white text-sm font-semibold px-4 py-3 rounded-md hover:bg-blue-800 transition-colors"
+        >
           <span className="flex items-center gap-2"><FolderPlus size={16} />Create PO</span>
           <ChevronRight size={16} />
         </button>
-        <button className="w-full flex items-center justify-between border border-blue-900 text-blue-900 text-sm font-semibold px-4 py-3 rounded-md hover:bg-blue-50 transition-colors">
+        <button
+          onClick={() => navigate("/stock-control?tab=in")}
+          className="w-full flex items-center justify-between border border-blue-900 text-blue-900 text-sm font-semibold px-4 py-3 rounded-md hover:bg-blue-50 transition-colors"
+        >
           <span className="flex items-center gap-2"><ArrowRightLeft size={16} />Stock In</span>
           <ChevronRight size={16} />
         </button>
-        <button className="w-full flex items-center justify-between border border-gray-300 text-gray-700 text-sm font-semibold px-4 py-3 rounded-md hover:bg-gray-50 transition-colors">
+        <button
+          onClick={() => navigate("/products?action=add-product")}
+          className="w-full flex items-center justify-between border border-gray-300 text-gray-700 text-sm font-semibold px-4 py-3 rounded-md hover:bg-gray-50 transition-colors"
+        >
           <span className="flex items-center gap-2"><PlusSquare size={16} />New Product</span>
           <ChevronRight size={16} />
         </button>

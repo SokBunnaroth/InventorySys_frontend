@@ -1,12 +1,18 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Html5Qrcode } from "html5-qrcode";
 import {
-  ScanBarcode, Calendar, Minus, Plus, RotateCcw, CheckCircle2,
+  ScanBarcode, ImageUp, Calendar, Minus, Plus, RotateCcw, CheckCircle2,
   Package, Check, X, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight,
 } from "lucide-react";
 
-/* ---------- Shared: Scanner Modal ---------- */
+function getCurrentDateTimeLocal() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  const local = new Date(now.getTime() - offset * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
 function ScannerModal({ onScan, onClose }) {
   const scannerRef = useRef(null);
   const startedRef = useRef(false);
@@ -56,7 +62,6 @@ function ScannerModal({ onScan, onClose }) {
   );
 }
 
-/* ---------- Shared: Result Modal ---------- */
 function ResultModal({ status, successMessage, errorMessage, onClose }) {
   if (!status) return null;
   const isSuccess = status === "success";
@@ -79,7 +84,6 @@ function ResultModal({ status, successMessage, errorMessage, onClose }) {
   );
 }
 
-/* ---------- Shared: Tabs ---------- */
 function StockTabs({ active, onChange }) {
   const tabs = [
     { key: "in", label: "Stock In" },
@@ -110,7 +114,6 @@ function StockTabs({ active, onChange }) {
   );
 }
 
-/* ---------- Shared: Recent Transactions ---------- */
 function RecentTransactions() {
   const transactions = [
     { sku: "SKU-29301-X", detail: "25 Units • Global Logistics", time: "14:29" },
@@ -147,12 +150,115 @@ function RecentTransactions() {
   );
 }
 
-/* ---------- Stock In Form ---------- */
+function ProductScanBlock({ barcode, setBarcode, onOpenScanner }) {
+  const fileInputRef = useRef(null);
+  const [decoding, setDecoding] = useState(false);
+  const [decodeError, setDecodeError] = useState("");
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDecodeError("");
+    setDecoding(true);
+    try {
+      const tempId = "barcode-image-decode-region";
+      let tempDiv = document.getElementById(tempId);
+      if (!tempDiv) {
+        tempDiv = document.createElement("div");
+        tempDiv.id = tempId;
+        tempDiv.style.display = "none";
+        document.body.appendChild(tempDiv);
+      }
+      const scanner = new Html5Qrcode(tempId);
+      const result = await scanner.scanFile(file, false);
+      setBarcode(result);
+      scanner.clear();
+    } catch (err) {
+      setDecodeError("Could not read a barcode from that image. Try another photo or enter it manually.");
+    } finally {
+      setDecoding(false);
+      e.target.value = "";
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-lg border border-gray-200 p-5">
+      <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase mb-3">
+        Product Scan &amp; Identification
+      </p>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageUpload}
+          className="hidden"
+        />
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          disabled={decoding}
+          className="border-2 border-dashed border-gray-200 rounded-lg py-8 flex flex-col items-center justify-center gap-2 text-gray-500 hover:bg-gray-50 hover:border-blue-300 transition-colors disabled:opacity-50"
+        >
+          <ImageUp size={28} />
+          <span className="text-sm font-semibold">
+            {decoding ? "Reading barcode..." : "Upload Barcode Image"}
+          </span>
+        </button>
+
+        <button
+          onClick={onOpenScanner}
+          className="border-2 border-dashed border-gray-200 rounded-lg py-8 flex flex-col items-center justify-center gap-2 text-blue-900 hover:bg-blue-50/50 transition-colors"
+        >
+          <ScanBarcode size={28} />
+          <span className="text-sm font-semibold">Connect Scanner or Tap to Scan</span>
+        </button>
+      </div>
+
+      {decodeError && <p className="text-xs text-red-500 mt-2">{decodeError}</p>}
+
+      <input
+        type="text"
+        value={barcode}
+        onChange={(e) => setBarcode(e.target.value)}
+        placeholder="Enter barcode manually..."
+        className="w-full mt-4 border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 placeholder-gray-400"
+      />
+    </div>
+  );
+}
+
+function TransactionDateField({ value, onChange }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Transaction Date</p>
+        <button
+          onClick={() => onChange(getCurrentDateTimeLocal())}
+          className="text-[11px] font-semibold text-blue-900 hover:underline"
+        >
+          Reset to Now
+        </button>
+      </div>
+      <div className="relative">
+        <Calendar size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+        <input
+          type="datetime-local"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5 text-gray-700"
+        />
+      </div>
+    </div>
+  );
+}
+
 function StockInForm() {
   const [stockType, setStockType] = useState("Import");
   const [quantity, setQuantity] = useState(1);
   const [supplier, setSupplier] = useState("");
   const [barcode, setBarcode] = useState("");
+  const [transactionDate, setTransactionDate] = useState(getCurrentDateTimeLocal());
   const [modalStatus, setModalStatus] = useState(null);
   const [showScanner, setShowScanner] = useState(false);
 
@@ -162,6 +268,7 @@ function StockInForm() {
   };
   const handleClearForm = () => {
     setStockType("Import"); setQuantity(1); setSupplier(""); setBarcode("");
+    setTransactionDate(getCurrentDateTimeLocal());
   };
   const handleCloseModal = () => {
     const wasSuccess = modalStatus === "success";
@@ -192,14 +299,7 @@ function StockInForm() {
         </div>
       </div>
 
-      <div className="bg-white rounded-lg border border-gray-200 p-5">
-        <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase mb-3">Product Scan &amp; Identification</p>
-        <div onClick={() => setShowScanner(true)} className="border-2 border-dashed border-gray-200 rounded-lg py-8 flex flex-col items-center justify-center gap-2 text-blue-900 cursor-pointer hover:bg-blue-50/50">
-          <ScanBarcode size={28} />
-          <span className="text-sm font-semibold">Connect Scanner or Tap to Scan</span>
-        </div>
-        <input type="text" value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="Enter barcode manually..." className="w-full mt-4 border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 placeholder-gray-400" />
-      </div>
+      <ProductScanBlock barcode={barcode} setBarcode={setBarcode} onOpenScanner={() => setShowScanner(true)} />
 
       <div className="bg-white rounded-lg border border-gray-200 p-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -211,12 +311,7 @@ function StockInForm() {
               <button onClick={() => setQuantity((q) => q + 1)} className="px-3 py-2 text-gray-500 hover:bg-gray-50"><Plus size={14} /></button>
             </div>
           </div>
-          <div>
-            <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase mb-2">Transaction Date</p>
-            <div className="flex items-center gap-2 border border-gray-300 rounded-md px-3 py-2.5 text-sm text-gray-600">
-              <Calendar size={15} className="text-gray-400" />09 Jun 2026 15:10
-            </div>
-          </div>
+          <TransactionDateField value={transactionDate} onChange={setTransactionDate} />
         </div>
       </div>
 
@@ -242,18 +337,19 @@ function StockInForm() {
   );
 }
 
-/* ---------- Stock Out Form ---------- */
 function StockOutForm() {
   const [outType, setOutType] = useState("Sale");
   const [quantity, setQuantity] = useState(1);
   const [destination, setDestination] = useState("");
   const [barcode, setBarcode] = useState("");
+  const [transactionDate, setTransactionDate] = useState(getCurrentDateTimeLocal());
   const [modalStatus, setModalStatus] = useState(null);
   const [showScanner, setShowScanner] = useState(false);
 
   const handleProcess = () => setModalStatus("success");
   const handleClearForm = () => {
     setOutType("Sale"); setQuantity(1); setDestination(""); setBarcode("");
+    setTransactionDate(getCurrentDateTimeLocal());
   };
   const handleCloseModal = () => {
     const wasSuccess = modalStatus === "success";
@@ -285,14 +381,7 @@ function StockOutForm() {
         </div>
       </div>
 
-      <div className="bg-white rounded-lg border border-gray-200 p-5">
-        <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase mb-3">Product Scan &amp; Identification</p>
-        <div onClick={() => setShowScanner(true)} className="border-2 border-dashed border-gray-200 rounded-lg py-8 flex flex-col items-center justify-center gap-2 text-blue-900 cursor-pointer hover:bg-blue-50/50">
-          <ScanBarcode size={28} />
-          <span className="text-sm font-semibold">Connect Scanner or Tap to Scan</span>
-        </div>
-        <input type="text" value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="Enter barcode manually..." className="w-full mt-4 border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 placeholder-gray-400" />
-      </div>
+      <ProductScanBlock barcode={barcode} setBarcode={setBarcode} onOpenScanner={() => setShowScanner(true)} />
 
       <div className="bg-white rounded-lg border border-gray-200 p-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -304,12 +393,7 @@ function StockOutForm() {
               <button onClick={() => setQuantity((q) => q + 1)} className="px-3 py-2 text-gray-500 hover:bg-gray-50"><Plus size={14} /></button>
             </div>
           </div>
-          <div>
-            <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase mb-2">Transaction Date</p>
-            <div className="flex items-center gap-2 border border-gray-300 rounded-md px-3 py-2.5 text-sm text-gray-600">
-              <Calendar size={15} className="text-gray-400" />09 Jun 2026 15:10
-            </div>
-          </div>
+          <TransactionDateField value={transactionDate} onChange={setTransactionDate} />
         </div>
       </div>
 
@@ -335,7 +419,6 @@ function StockOutForm() {
   );
 }
 
-/* ---------- History Table ---------- */
 function HistoryTable() {
   const [page, setPage] = useState(1);
   const totalPages = 26;
@@ -404,9 +487,10 @@ function HistoryTable() {
   );
 }
 
-/* ---------- Main Page ---------- */
 export default function StockControl() {
-  const [activeTab, setActiveTab] = useState("in");
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab") || "in";
+  const [activeTab, setActiveTab] = useState(initialTab);
 
   return (
     <>

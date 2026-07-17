@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Calendar, Download, Search, AlertTriangle, TrendingUp } from "lucide-react";
 
 /* ---------- Header + Stat Cards ---------- */
@@ -339,7 +340,10 @@ function AuditLogTab() {
 
 /* ---------- Main Page ---------- */
 export default function Reports() {
-  const [activeTab, setActiveTab] = useState("summary");
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab") || "summary";
+  const [activeTab, setActiveTab] = useState(initialTab);
+
   return (
     <>
       <ReportHeader />
