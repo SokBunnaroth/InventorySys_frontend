@@ -1,359 +1,345 @@
 import React, { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Calendar, Download, Search, AlertTriangle, TrendingUp } from "lucide-react";
+import { Search, Download, Calendar, AlertTriangle, TrendingUp, ArrowDownCircle, ArrowUpCircle, User } from "lucide-react";
+import { PageHeader, Card, Badge, Button, TabGroup, DataTable } from "../components/ui";
 
-/* ---------- Header + Stat Cards ---------- */
-function ReportHeader() {
-  return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div>
-        <h2 className="text-xl font-bold text-gray-900">Reporting</h2>
-        <p className="text-sm text-gray-500">Analytics, valuation, and audit reporting across the system.</p>
-      </div>
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-600">
-          <Calendar size={15} className="text-gray-400" />Oct 01, 2023 - Oct 31, 2023
-        </div>
-        <button className="flex items-center gap-2 bg-blue-900 text-white text-sm font-semibold px-4 py-2 rounded-md hover:bg-blue-800">
-          <Download size={15} />Export
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function ReportStatCards() {
-  const cards = [
-    { label: "Total Stock In", value: "12,482" },
-    { label: "Total Stock Out", value: "8,921" },
-    { label: "Low Stock", value: "217" },
-    { label: "Overstock", value: "1,290" },
-  ];
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-      {cards.map((c) => (
-        <div key={c.label} className="bg-white rounded-lg border border-gray-200 p-4 sm:p-5">
-          <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">{c.label}</p>
-          <p className="text-xl sm:text-2xl font-bold text-gray-900 mt-2">{c.value} <span className="text-sm font-medium text-gray-400">units</span></p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
+/* ---------- Module tabs, mapped to the 4 required report functions ---------- */
 function ReportTabs({ active, onChange }) {
-  const TABS = [
+  const tabs = [
     { key: "summary", label: "Inventory Summary" },
-    { key: "movement", label: "Movement History" },
-    { key: "valuation", label: "Valuation Breakdown" },
-    { key: "alerts", label: "System Alerts" },
-    { key: "audit", label: "Audit Log" },
+    { key: "movement", label: "Stock Movement History" },
+    { key: "valuation", label: "Inventory Valuation" },
+    { key: "alerts", label: "Alerts & Notifications" },
   ];
-  return (
-    <div className="flex items-center gap-2 flex-wrap border-b border-gray-200 pb-1">
-      {TABS.map((tab) => (
-        <button key={tab.key} onClick={() => onChange(tab.key)}
-          className={`px-4 py-2 text-sm font-semibold rounded-t-md transition-colors ${active === tab.key ? "text-blue-900 border-b-2 border-blue-900" : "text-gray-500 hover:text-gray-700"}`}>
-          {tab.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <TabGroup tabs={tabs} active={active} onChange={onChange} />;
 }
 
-/* ---------- Tab 1: Inventory Summary ---------- */
+/* ============================================================
+   TAB 1 — Inventory Summary
+   Covers: getAllInventory, viewStockLevel, getStockStatus, searchInventory
+   ============================================================ */
 function InventorySummaryTab() {
-  const rows = [
-    { sku: "ERP-LX-901", name: "High-Density Storage Module", cost: "$450.00", price: "$680.00", margin: "33.8%", qty: 1240, total: "$843,200.00" },
-    { sku: "ERP-SM-202", name: "Optic Fiber Bundle (20m)", cost: "$85.00", price: "$125.00", margin: "32.0%", qty: 45, total: "$5,625.00" },
-    { sku: "ERP-PC-445", name: "Industrial Micro-Controller", cost: "$1,200.00", price: "$1,850.00", margin: "35.1%", qty: 0, total: "$0.00" },
-    { sku: "ERP-KB-112", name: "Backlit Mechanical Unit", cost: "$45.00", price: "$89.00", margin: "49.4%", qty: 890, total: "$79,210.00" },
+  const [search, setSearch] = useState("");
+
+  const inventory = [
+    { sku: "ERP-LX-901", name: "High-Density Storage Module", category: "Hardware", stock: 1240, lowLimit: 200, warehouse: "Main-A" },
+    { sku: "ERP-SM-202", name: "Optic Fiber Bundle (20m)", category: "Connectivity", stock: 45, lowLimit: 50, warehouse: "East-Hub" },
+    { sku: "ERP-PC-445", name: "Industrial Micro-Controller", category: "Electronics", stock: 0, lowLimit: 20, warehouse: "West-V2" },
+    { sku: "ERP-KB-112", name: "Backlit Mechanical Unit", category: "Peripherals", stock: 890, lowLimit: 100, warehouse: "Main-A" },
+    { sku: "ERP-CH-778", name: "Sulphuric Solvent 5L", category: "Chemicals", stock: 12, lowLimit: 15, warehouse: "North-Silo" },
   ];
+
+  const stockTone = (item) => (item.stock === 0 ? "danger" : item.stock <= item.lowLimit ? "warning" : "success");
+  const stockLabel = (item) => (item.stock === 0 ? "OUT OF STOCK" : item.stock <= item.lowLimit ? "LOW STOCK" : "IN STOCK");
+
+  const filtered = inventory.filter(
+    (i) => i.name.toLowerCase().includes(search.toLowerCase()) || i.sku.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const totalUnits = inventory.reduce((sum, i) => sum + i.stock, 0);
+  const lowStockCount = inventory.filter((i) => i.stock > 0 && i.stock <= i.lowLimit).length;
+  const outOfStockCount = inventory.filter((i) => i.stock === 0).length;
+
+  const columns = [
+    { key: "sku", label: "SKU", render: (i) => <span className="text-blue-900 font-semibold">{i.sku}</span> },
+    { key: "name", label: "Product Name" },
+    { key: "category", label: "Category" },
+    { key: "warehouse", label: "Warehouse" },
+    { key: "stock", label: "Stock Level", render: (i) => <span className="font-semibold text-gray-800">{i.stock} units</span> },
+    { key: "status", label: "Stock Status", render: (i) => <Badge tone={stockTone(i)}>{stockLabel(i)}</Badge> },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <div className="bg-white rounded-lg border border-gray-200 p-5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <Card>
           <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Total Stock Units</p>
-          <p className="text-2xl font-bold text-gray-900 mt-2">6,212 Units</p>
-        </div>
-        <div className="bg-white rounded-lg border border-gray-200 p-5">
-          <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Gross Asset Value</p>
-          <p className="text-2xl font-bold text-gray-900 mt-2">$2,442,150.00</p>
-        </div>
+          <p className="text-2xl font-bold text-gray-900 mt-2">{totalUnits.toLocaleString()}</p>
+        </Card>
+        <Card>
+          <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Low Stock Items</p>
+          <p className="text-2xl font-bold text-amber-600 mt-2">{lowStockCount}</p>
+        </Card>
+        <Card>
+          <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Out of Stock Items</p>
+          <p className="text-2xl font-bold text-red-500 mt-2">{outOfStockCount}</p>
+        </Card>
       </div>
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-200">
-          <h3 className="text-sm font-semibold text-gray-800">Unit Pricing &amp; Margin Analysis</h3>
+
+      <Card>
+        <div className="relative">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text" value={search} onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search inventory by SKU or product name..."
+            className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5"
+          />
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[720px]">
-            <thead>
-              <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
-                <th className="text-left font-semibold px-5 py-3">SKU</th>
-                <th className="text-left font-semibold px-5 py-3">Product Name</th>
-                <th className="text-left font-semibold px-5 py-3">Unit Cost</th>
-                <th className="text-left font-semibold px-5 py-3">Selling Price</th>
-                <th className="text-left font-semibold px-5 py-3">Margin (%)</th>
-                <th className="text-left font-semibold px-5 py-3">Total Qty</th>
-                <th className="text-left font-semibold px-5 py-3">Total Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.sku} className="border-b border-gray-100 last:border-0">
-                  <td className="px-5 py-3 text-blue-900 font-semibold whitespace-nowrap">{r.sku}</td>
-                  <td className="px-5 py-3 text-gray-700 whitespace-nowrap">{r.name}</td>
-                  <td className="px-5 py-3 text-gray-500">{r.cost}</td>
-                  <td className="px-5 py-3 text-gray-500">{r.price}</td>
-                  <td className="px-5 py-3 text-emerald-600 font-semibold">{r.margin}</td>
-                  <td className="px-5 py-3 text-gray-500">{r.qty}</td>
-                  <td className="px-5 py-3 text-gray-700 font-semibold">{r.total}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      </Card>
+
+      <DataTable
+        columns={columns}
+        rows={filtered}
+        rowKey="sku"
+        emptyText="No inventory items match your search."
+        footer={<p className="text-xs text-gray-500">Showing {filtered.length} of {inventory.length} items</p>}
+      />
     </div>
   );
 }
 
-/* ---------- Tab 2: Movement History ---------- */
+/* ============================================================
+   TAB 2 — Stock Movement History
+   Covers: getStockIn, getStockOut, getUserActivityLogs
+   ============================================================ */
 function MovementHistoryTab() {
-  const rows = [
-    { time: "Oct 24, 2023 14:32:10", product: "Industrial Router X10", sku: "SKU-4921-NET", type: "STOCK IN", qty: "+150", dest: "Cisco Systems Inc. · Warehouse A-4", actor: "Alex Rivers · AR" },
-    { time: "Oct 24, 2023 11:15:45", product: "Fiber Optic Coil 500m", sku: "SKU-8821-CBL", type: "STOCK OUT", qty: "-45", dest: "Project: Tech Hub NY · Logistics Dock 2", actor: "Sarah Chen · SC" },
-    { time: "Oct 23, 2023 16:50:22", product: "Server Rack Mounts", sku: "SKU-2291-CC", type: "ADJUSTMENT", qty: "-2", dest: "Cycle Count Loss · Warehouse-12", actor: "Priya Sharma · Audit Team" },
-    { time: "Oct 23, 2023 10:10:05", product: "Zone Unit 2", sku: "SKU-1102-ZE", type: "RETURN", qty: "+12", dest: "Customer Datalog Hub · MA Processing", actor: "Alex Rivers · AR" },
+  const [view, setView] = useState("movements"); // "movements" | "activity"
+  const [search, setSearch] = useState("");
+
+  const movements = [
+    { time: "Oct 24, 2023 14:32", product: "Industrial Router X10", sku: "SKU-4921-NET", type: "STOCK IN", qty: "+150", actor: "Alex Rivers" },
+    { time: "Oct 24, 2023 11:15", product: "Fiber Optic Coil 500m", sku: "SKU-8821-CBL", type: "STOCK OUT", qty: "-45", actor: "Sarah Chen" },
+    { time: "Oct 23, 2023 16:50", product: "Server Rack Mounts", sku: "SKU-2291-CC", type: "STOCK OUT", qty: "-2", actor: "Priya Sharma" },
+    { time: "Oct 23, 2023 10:10", product: "Zone Unit 2", sku: "SKU-1102-ZE", type: "STOCK IN", qty: "+12", actor: "Alex Rivers" },
   ];
-  const typeStyles = {
-    "STOCK IN": "bg-emerald-100 text-emerald-600",
-    "STOCK OUT": "bg-red-100 text-red-600",
-    ADJUSTMENT: "bg-amber-100 text-amber-600",
-    RETURN: "bg-blue-100 text-blue-600",
-  };
+
+  const activityLogs = [
+    { time: "Oct 27, 14:32", user: "Alex Rivera", action: "UPDATE", entity: "SKU-99021-WH", status: "SUCCESS" },
+    { time: "Oct 27, 14:28", user: "Sarah Chen", action: "DELETE", entity: "USR-ID-4509", status: "SUCCESS" },
+    { time: "Oct 27, 14:15", user: "Marcus Wright", action: "LOGIN", entity: "SYS-LOGIN", status: "FAILURE" },
+    { time: "Oct 27, 13:55", user: "Alex Rivera", action: "CREATE", entity: "ORD-X-2023-A", status: "SUCCESS" },
+  ];
+
+  const movementColumns = [
+    { key: "time", label: "Timestamp" },
+    { key: "product", label: "Product", render: (m) => <div><span className="font-semibold text-gray-800">{m.product}</span><br /><span className="text-xs text-gray-400">{m.sku}</span></div> },
+    { key: "type", label: "Type", render: (m) => <Badge tone={m.type === "STOCK IN" ? "success" : "danger"}>{m.type}</Badge> },
+    { key: "qty", label: "Quantity", render: (m) => <span className={`font-semibold ${m.qty.startsWith("+") ? "text-emerald-600" : "text-red-500"}`}>{m.qty}</span> },
+    { key: "actor", label: "User" },
+  ];
+
+  const activityColumns = [
+    { key: "time", label: "Timestamp" },
+    { key: "user", label: "User", render: (l) => <span className="flex items-center gap-2"><User size={13} className="text-gray-400" />{l.user}</span> },
+    { key: "action", label: "Action", render: (l) => <Badge tone={l.action === "DELETE" ? "danger" : l.action === "CREATE" ? "success" : "info"}>{l.action}</Badge> },
+    { key: "entity", label: "Entity" },
+    { key: "status", label: "Status", render: (l) => <Badge tone={l.status === "SUCCESS" ? "success" : "danger"}>{l.status}</Badge> },
+  ];
+
+  const filteredMovements = movements.filter((m) => m.product.toLowerCase().includes(search.toLowerCase()) || m.sku.toLowerCase().includes(search.toLowerCase()));
+  const filteredActivity = activityLogs.filter((l) => l.user.toLowerCase().includes(search.toLowerCase()) || l.entity.toLowerCase().includes(search.toLowerCase()));
+
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-lg border border-gray-200 p-5">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input type="text" placeholder="Search Transaction / SKU..." className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
-          </div>
-          <select className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600">
-            <option>All Types</option><option>Stock In</option><option>Stock Out</option><option>Adjustment</option><option>Return</option>
-          </select>
-          <select className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600">
-            <option>All Users</option><option>Alex Rivers</option><option>Sarah Chen</option>
-          </select>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setView("movements")}
+            className={`px-4 py-2 rounded-md text-sm font-semibold ${view === "movements" ? "bg-blue-900 text-white" : "border border-gray-300 text-gray-600"}`}
+          >
+            Stock In / Out
+          </button>
+          <button
+            onClick={() => setView("activity")}
+            className={`px-4 py-2 rounded-md text-sm font-semibold ${view === "activity" ? "bg-blue-900 text-white" : "border border-gray-300 text-gray-600"}`}
+          >
+            User Activity Logs
+          </button>
         </div>
-        <div className="flex justify-end gap-3 mt-4">
-          <button className="px-4 py-2 rounded-md border border-gray-300 text-sm font-semibold text-gray-600 hover:bg-gray-50">Apply Filters</button>
-          <button className="px-4 py-2 rounded-md bg-blue-900 text-white text-sm font-semibold hover:bg-blue-800">Export CSV</button>
-        </div>
+        <Button variant="secondary" icon={Download}>Export CSV</Button>
       </div>
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
-          <h3 className="text-sm font-semibold text-gray-800">Detailed Movement Log</h3>
-          <span className="text-xs text-gray-400">Showing 1-15 of 2,482 entries</span>
+
+      <Card>
+        <div className="relative">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text" value={search} onChange={(e) => setSearch(e.target.value)}
+            placeholder={view === "movements" ? "Search by product or SKU..." : "Search by user or entity..."}
+            className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5"
+          />
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[820px]">
-            <thead>
-              <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
-                <th className="text-left font-semibold px-5 py-3">Timestamp</th>
-                <th className="text-left font-semibold px-5 py-3">Product Info</th>
-                <th className="text-left font-semibold px-5 py-3">Type</th>
-                <th className="text-left font-semibold px-5 py-3">Quantity</th>
-                <th className="text-left font-semibold px-5 py-3">Source / Dest</th>
-                <th className="text-left font-semibold px-5 py-3">User / Actor</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={i} className="border-b border-gray-100 last:border-0">
-                  <td className="px-5 py-3 text-gray-500 whitespace-nowrap">{r.time}</td>
-                  <td className="px-5 py-3 text-gray-700 whitespace-nowrap">
-                    <span className="font-semibold">{r.product}</span><br /><span className="text-xs text-gray-400">{r.sku}</span>
-                  </td>
-                  <td className="px-5 py-3"><span className={`text-[11px] font-semibold px-2 py-1 rounded ${typeStyles[r.type]}`}>{r.type}</span></td>
-                  <td className={`px-5 py-3 font-semibold ${r.qty.startsWith("+") ? "text-emerald-600" : "text-red-500"}`}>{r.qty}</td>
-                  <td className="px-5 py-3 text-gray-500 whitespace-nowrap">{r.dest}</td>
-                  <td className="px-5 py-3 text-gray-500 whitespace-nowrap">{r.actor}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      </Card>
+
+      {view === "movements" ? (
+        <DataTable columns={movementColumns} rows={filteredMovements} rowKey="time" emptyText="No stock movements found." />
+      ) : (
+        <DataTable columns={activityColumns} rows={filteredActivity} rowKey="time" emptyText="No activity logs found." />
+      )}
     </div>
   );
 }
 
-/* ---------- Tab 3: Valuation Breakdown ---------- */
-function ValuationBreakdownTab() {
-  const rows = [
-    { sku: "ERP-LX-901", name: "High-Density Storage Module", category: "Hardware", inStock: 1240, reserved: 150, warehouse: "Main-A", status: "IN STOCK" },
-    { sku: "ERP-SM-202", name: "Optic Fiber Bundle (20m)", category: "Connectivity", inStock: 45, reserved: 30, warehouse: "East-Hub", status: "LOW STOCK" },
-    { sku: "ERP-PC-445", name: "Industrial Micro-Controller", category: "Electronics", inStock: 0, reserved: 12, warehouse: "West-V2", status: "OUT OF STOCK" },
-    { sku: "ERP-KB-112", name: "Backlit Mechanical Unit", category: "Peripherals", inStock: 890, reserved: 45, warehouse: "Main-A", status: "IN STOCK" },
+/* ============================================================
+   TAB 3 — Inventory Valuation
+   Covers: calculateTotalStock, getUnitPricing
+   ============================================================ */
+function ValuationTab() {
+  const items = [
+    { sku: "ERP-LX-901", name: "High-Density Storage Module", cost: 450.0, price: 680.0, qty: 1240 },
+    { sku: "ERP-SM-202", name: "Optic Fiber Bundle (20m)", cost: 85.0, price: 125.0, qty: 45 },
+    { sku: "ERP-KB-112", name: "Backlit Mechanical Unit", cost: 45.0, price: 89.0, qty: 890 },
+    { sku: "ERP-CH-778", name: "Sulphuric Solvent 5L", cost: 22.0, price: 38.0, qty: 12 },
   ];
-  const statusStyles = {
-    "IN STOCK": "bg-emerald-100 text-emerald-600",
-    "LOW STOCK": "bg-amber-100 text-amber-600",
-    "OUT OF STOCK": "bg-red-100 text-red-600",
-  };
-  return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-lg border border-gray-200 p-5">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="relative">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input type="text" placeholder="Search by SKU, Product Name or Warehouse..." className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
-          </div>
-          <select className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"><option>All Categories</option></select>
-          <select className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"><option>All Statuses</option></select>
-        </div>
-      </div>
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[760px]">
-            <thead>
-              <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
-                <th className="text-left font-semibold px-5 py-3">SKU</th>
-                <th className="text-left font-semibold px-5 py-3">Product Name</th>
-                <th className="text-left font-semibold px-5 py-3">Category</th>
-                <th className="text-left font-semibold px-5 py-3">In-Stock</th>
-                <th className="text-left font-semibold px-5 py-3">Reserved</th>
-                <th className="text-left font-semibold px-5 py-3">Warehouse</th>
-                <th className="text-left font-semibold px-5 py-3">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.sku} className="border-b border-gray-100 last:border-0">
-                  <td className="px-5 py-3 text-blue-900 font-semibold whitespace-nowrap">{r.sku}</td>
-                  <td className="px-5 py-3 text-gray-700 whitespace-nowrap">{r.name}</td>
-                  <td className="px-5 py-3 text-gray-500">{r.category}</td>
-                  <td className="px-5 py-3 text-gray-700 font-semibold">{r.inStock}</td>
-                  <td className="px-5 py-3 text-gray-500">{r.reserved}</td>
-                  <td className="px-5 py-3 text-gray-500">{r.warehouse}</td>
-                  <td className="px-5 py-3"><span className={`text-[11px] font-semibold px-2 py-1 rounded ${statusStyles[r.status]}`}>{r.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
 
-/* ---------- Tab 4: System Alerts ---------- */
-function SystemAlertsTab() {
-  const alerts = [
-    { item: "Snapdragon 8 Gen 3", sku: "PRO-CH-9921", type: "LOW STOCK", threshold: "150 units", current: 42 },
-    { item: 'OLED Matrix 32"', sku: "DISP-OL-4412", type: "OVERSTOCK", threshold: "Forecast (30d): 200", current: 840 },
+  const totalCostValue = items.reduce((sum, i) => sum + i.cost * i.qty, 0);
+  const totalRetailValue = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+
+  const columns = [
+    { key: "sku", label: "SKU", render: (i) => <span className="text-blue-900 font-semibold">{i.sku}</span> },
+    { key: "name", label: "Product Name" },
+    { key: "cost", label: "Unit Cost", render: (i) => `$${i.cost.toFixed(2)}` },
+    { key: "price", label: "Unit Price", render: (i) => `$${i.price.toFixed(2)}` },
+    { key: "qty", label: "Quantity" },
+    { key: "totalValue", label: "Total Value (Cost)", render: (i) => <span className="font-semibold text-gray-800">${(i.cost * i.qty).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span> },
   ];
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <div className="bg-white rounded-lg border border-gray-200 p-5 flex items-center gap-4">
-          <div className="w-11 h-11 rounded-full bg-red-100 flex items-center justify-center shrink-0"><AlertTriangle className="text-red-500" size={20} /></div>
-          <div><p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Low Stock</p><p className="text-2xl font-bold text-gray-900">164</p></div>
-        </div>
-        <div className="bg-white rounded-lg border border-gray-200 p-5 flex items-center gap-4">
-          <div className="w-11 h-11 rounded-full bg-amber-100 flex items-center justify-center shrink-0"><TrendingUp className="text-amber-500" size={20} /></div>
-          <div><p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Overstock</p><p className="text-2xl font-bold text-gray-900">1,290</p></div>
-        </div>
+        <Card>
+          <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Total Stock Value (Cost Basis)</p>
+          <p className="text-2xl font-bold text-gray-900 mt-2">${totalCostValue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+        </Card>
+        <Card>
+          <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Total Stock Value (Retail Basis)</p>
+          <p className="text-2xl font-bold text-emerald-600 mt-2">${totalRetailValue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+        </Card>
       </div>
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+
+      <DataTable columns={columns} rows={items} rowKey="sku" />
+    </div>
+  );
+}
+
+/* ============================================================
+   TAB 4 — Alerts & Notifications
+   Covers: sendLowStockAlerts, sendOverstockAlerts
+   ============================================================ */
+function AlertsTab() {
+  const lowStockAlerts = [
+    { item: "Optic Fiber Bundle (20m)", sku: "ERP-SM-202", current: 45, threshold: 50 },
+    { item: "Sulphuric Solvent 5L", sku: "ERP-CH-778", current: 12, threshold: 15 },
+    { item: "Industrial Micro-Controller", sku: "ERP-PC-445", current: 0, threshold: 20 },
+  ];
+
+  const overstockAlerts = [
+    { item: "Backlit Mechanical Unit", sku: "ERP-KB-112", current: 890, forecast30d: 300 },
+    { item: "High-Density Storage Module", sku: "ERP-LX-901", current: 1240, forecast30d: 600 },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <Card>
+          <div className="flex items-center gap-4">
+            <div className="w-11 h-11 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+              <AlertTriangle className="text-red-500" size={20} />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Low Stock Alerts</p>
+              <p className="text-2xl font-bold text-gray-900">{lowStockAlerts.length}</p>
+            </div>
+          </div>
+          <Button variant="secondary" className="w-full mt-4">Notify Admin</Button>
+        </Card>
+        <Card>
+          <div className="flex items-center gap-4">
+            <div className="w-11 h-11 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+              <TrendingUp className="text-amber-500" size={20} />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">Overstock Alerts</p>
+              <p className="text-2xl font-bold text-gray-900">{overstockAlerts.length}</p>
+            </div>
+          </div>
+          <Button variant="secondary" className="w-full mt-4">Notify Admin</Button>
+        </Card>
+      </div>
+
+      <Card noPadding>
+        <div className="flex items-center gap-2 px-5 py-4 border-b border-gray-200">
+          <ArrowDownCircle size={16} className="text-red-500" />
+          <h4 className="text-sm font-semibold text-gray-800">Low Stock Items</h4>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[600px]">
+          <table className="w-full text-sm">
             <thead>
               <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
                 <th className="text-left font-semibold px-5 py-3">Item / SKU</th>
-                <th className="text-left font-semibold px-5 py-3">Alert Type</th>
-                <th className="text-left font-semibold px-5 py-3">Threshold Logic</th>
-                <th className="text-left font-semibold px-5 py-3">Current Level</th>
+                <th className="text-left font-semibold px-5 py-3">Current Stock</th>
+                <th className="text-left font-semibold px-5 py-3">Threshold</th>
               </tr>
             </thead>
             <tbody>
-              {alerts.map((a, i) => (
-                <tr key={i} className="border-b border-gray-100 last:border-0">
-                  <td className="px-5 py-3"><span className="font-semibold text-gray-800">{a.item}</span><br /><span className="text-xs text-gray-400">SKU: {a.sku}</span></td>
-                  <td className="px-5 py-3"><span className={`text-[11px] font-semibold px-2 py-1 rounded ${a.type === "LOW STOCK" ? "bg-red-100 text-red-600" : "bg-amber-100 text-amber-600"}`}>{a.type}</span></td>
-                  <td className="px-5 py-3 text-gray-500">{a.threshold}</td>
-                  <td className="px-5 py-3 font-semibold text-gray-800">{a.current}</td>
+              {lowStockAlerts.map((a) => (
+                <tr key={a.sku} className="border-b border-gray-100 last:border-0">
+                  <td className="px-5 py-3"><span className="font-semibold text-gray-800">{a.item}</span><br /><span className="text-xs text-gray-400">{a.sku}</span></td>
+                  <td className="px-5 py-3"><Badge tone={a.current === 0 ? "danger" : "warning"}>{a.current} units</Badge></td>
+                  <td className="px-5 py-3 text-gray-500">{a.threshold} units</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
-  );
-}
+      </Card>
 
-/* ---------- Tab 5: Audit Log ---------- */
-function AuditLogTab() {
-  const logs = [
-    { time: "Oct 27, 14:32:01", user: "Alex Rivera", initials: "AR", action: "UPDATE", entity: "SKU-99021-WH", status: "SUCCESS" },
-    { time: "Oct 27, 14:28:45", user: "Sarah Chen", initials: "SC", action: "DELETE", entity: "USR-ID-4509", status: "SUCCESS" },
-    { time: "Oct 27, 14:15:10", user: "Marcus Wright", initials: "MW", action: "LOGIN", entity: "SYS-LOGIN", status: "FAILURE" },
-  ];
-  const actionStyles = {
-    CREATE: "bg-emerald-100 text-emerald-600",
-    UPDATE: "bg-blue-100 text-blue-600",
-    DELETE: "bg-red-100 text-red-600",
-    LOGIN: "bg-gray-100 text-gray-600",
-  };
-  return (
-    <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[600px]">
-          <thead>
-            <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
-              <th className="text-left font-semibold px-5 py-3">Timestamp</th>
-              <th className="text-left font-semibold px-5 py-3">User</th>
-              <th className="text-left font-semibold px-5 py-3">Action</th>
-              <th className="text-left font-semibold px-5 py-3">Entity</th>
-              <th className="text-left font-semibold px-5 py-3">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.map((l, i) => (
-              <tr key={i} className="border-b border-gray-100 last:border-0">
-                <td className="px-5 py-3 text-gray-500 whitespace-nowrap">{l.time}</td>
-                <td className="px-5 py-3 whitespace-nowrap">{l.user}</td>
-                <td className="px-5 py-3"><span className={`text-[11px] font-semibold px-2 py-1 rounded ${actionStyles[l.action]}`}>{l.action}</span></td>
-                <td className="px-5 py-3 text-gray-500 whitespace-nowrap">{l.entity}</td>
-                <td className="px-5 py-3"><span className={`text-[11px] font-semibold ${l.status === "SUCCESS" ? "text-emerald-500" : "text-red-500"}`}>{l.status}</span></td>
+      <Card noPadding>
+        <div className="flex items-center gap-2 px-5 py-4 border-b border-gray-200">
+          <ArrowUpCircle size={16} className="text-amber-500" />
+          <h4 className="text-sm font-semibold text-gray-800">Overstock Items</h4>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
+                <th className="text-left font-semibold px-5 py-3">Item / SKU</th>
+                <th className="text-left font-semibold px-5 py-3">Current Stock</th>
+                <th className="text-left font-semibold px-5 py-3">30-Day Forecast</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {overstockAlerts.map((a) => (
+                <tr key={a.sku} className="border-b border-gray-100 last:border-0">
+                  <td className="px-5 py-3"><span className="font-semibold text-gray-800">{a.item}</span><br /><span className="text-xs text-gray-400">{a.sku}</span></td>
+                  <td className="px-5 py-3"><Badge tone="warning">{a.current} units</Badge></td>
+                  <td className="px-5 py-3 text-gray-500">{a.forecast30d} units</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </div>
   );
 }
 
-/* ---------- Main Page ---------- */
+/* ============================================================
+   MAIN PAGE
+   ============================================================ */
 export default function Reports() {
   const [searchParams] = useSearchParams();
-  const initialTab = searchParams.get("tab") || "summary";
+  const requestedTab = searchParams.get("tab");
+  const initialTab = requestedTab === "audit" ? "movement" : requestedTab || "summary";
   const [activeTab, setActiveTab] = useState(initialTab);
 
   return (
     <>
-      <ReportHeader />
-      <ReportStatCards />
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <PageHeader title="Reports & Analysis" subtitle="Inventory summary, movement history, valuation, and alerts." />
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 border border-gray-300 rounded-md px-3 py-2 text-sm text-gray-600">
+            <Calendar size={15} className="text-gray-400" />Oct 01 - Oct 31, 2023
+          </div>
+          <Button icon={Download}>Export</Button>
+        </div>
+      </div>
+
       <ReportTabs active={activeTab} onChange={setActiveTab} />
+
       {activeTab === "summary" && <InventorySummaryTab />}
       {activeTab === "movement" && <MovementHistoryTab />}
-      {activeTab === "valuation" && <ValuationBreakdownTab />}
-      {activeTab === "alerts" && <SystemAlertsTab />}
-      {activeTab === "audit" && <AuditLogTab />}
+      {activeTab === "valuation" && <ValuationTab />}
+      {activeTab === "alerts" && <AlertsTab />}
     </>
   );
 }

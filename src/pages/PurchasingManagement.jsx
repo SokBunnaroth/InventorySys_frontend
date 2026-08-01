@@ -32,6 +32,23 @@ const STATUS_TONE = {
   DRAFT: "neutral",
 };
 
+function getPurchaseOrderDetail(orders = [], poNumber = "") {
+  const targetPo = String(poNumber || "").trim().toLowerCase();
+  return orders.find((order) => String(order?.po || "").trim().toLowerCase() === targetPo) || null;
+}
+
+function updateOrderStatus(orders = [], poNumber = "", newStatus = "") {
+  const targetPo = String(poNumber || "").trim().toLowerCase();
+  const normalizedStatus = String(newStatus || "").trim().toUpperCase();
+
+  return orders.map((order) => {
+    if (String(order?.po || "").trim().toLowerCase() === targetPo) {
+      return { ...order, status: normalizedStatus };
+    }
+    return order;
+  });
+}
+
 /* ---------- Module tabs ---------- */
 function PurchasingTabs({ active, onChange }) {
   const tabs = [
@@ -222,6 +239,45 @@ function DeletePOModal({ po, onClose, onConfirm }) {
   );
 }
 
+function ViewPOModal({ po, onClose }) {
+  if (!po) return null;
+
+  return (
+    <Modal
+      title={po.po}
+      subtitle={`Supplier: ${po.supplier}`}
+      onClose={onClose}
+      footer={<Button onClick={onClose} className="w-full">Close</Button>}
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="rounded-lg border border-gray-200 p-3">
+            <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Order Date</p>
+            <p className="text-sm font-semibold text-gray-800 mt-1">{po.orderDate}</p>
+          </div>
+          <div className="rounded-lg border border-gray-200 p-3">
+            <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Delivery Date</p>
+            <p className="text-sm font-semibold text-gray-800 mt-1">{po.deliveryDate}</p>
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-gray-200 p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Status</p>
+            <Badge tone={STATUS_TONE[po.status] || "neutral"}>{po.status}</Badge>
+          </div>
+          <p className="text-sm text-gray-600 mt-2">This purchase order is currently marked with the selected procurement status.</p>
+        </div>
+
+        <div className="rounded-lg border border-gray-200 p-3">
+          <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Total Amount</p>
+          <p className="text-lg font-bold text-gray-900 mt-1">{po.total}</p>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 /* ============================================================
    PURCHASE ORDERS TAB
    ============================================================ */
@@ -230,6 +286,7 @@ function OrdersTab() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [poModal, setPoModal] = useState(null); // null | "create" | poObject
+  const [viewPo, setViewPo] = useState(null);
   const [deletePo, setDeletePo] = useState(null);
 
   const filtered = orders.filter((o) => {
@@ -241,7 +298,22 @@ function OrdersTab() {
   const handleSave = (data) => {
     setOrders((prev) => {
       const exists = prev.some((o) => o.po === poModal?.po && poModal !== "create");
-      return exists ? prev.map((o) => (o.po === poModal.po ? data : o)) : [data, ...prev];
+
+      if (!exists) {
+        return [data, ...prev];
+      }
+
+      const existingOrder = getPurchaseOrderDetail(prev, poModal?.po);
+      const nextStatus = data?.status?.toUpperCase() || existingOrder?.status || "DRAFT";
+      const updatedOrder = {
+        ...(existingOrder || {}),
+        ...data,
+        status: nextStatus,
+      };
+
+      return updateOrderStatus(prev, poModal?.po, nextStatus).map((order) =>
+        order.po === poModal.po ? updatedOrder : order
+      );
     });
   };
 
@@ -256,6 +328,7 @@ function OrdersTab() {
       key: "actions", label: "Actions",
       render: (o) => (
         <div className="flex items-center gap-3">
+          <button onClick={() => setViewPo(o)} className="text-blue-900 hover:text-blue-700" title="View Details">View</button>
           <button onClick={() => setPoModal(o)} className="text-blue-900 hover:text-blue-700" title="Edit"><Pencil size={15} /></button>
           <button onClick={() => setDeletePo(o)} className="text-red-500 hover:text-red-600" title="Delete"><Trash2 size={15} /></button>
         </div>
@@ -294,6 +367,7 @@ function OrdersTab() {
         footer={<p className="text-xs text-gray-500">Showing {filtered.length} of {orders.length} purchase orders</p>}
       />
 
+      {viewPo && <ViewPOModal po={viewPo} onClose={() => setViewPo(null)} />}
       {poModal && (
         <POModal po={poModal === "create" ? null : poModal} onClose={() => setPoModal(null)} onSave={handleSave} />
       )}
@@ -416,6 +490,45 @@ function DeleteSupplierModal({ supplier, onClose, onConfirm }) {
   );
 }
 
+function ViewSupplierModal({ supplier, onClose }) {
+  if (!supplier) return null;
+
+  return (
+    <Modal
+      title={supplier.company}
+      subtitle={`Supplier ID: ${supplier.id}`}
+      onClose={onClose}
+      footer={<Button onClick={onClose} className="w-full">Close</Button>}
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="rounded-lg border border-gray-200 p-3">
+            <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Contact Person</p>
+            <p className="text-sm font-semibold text-gray-800 mt-1">{supplier.contact}</p>
+          </div>
+          <div className="rounded-lg border border-gray-200 p-3">
+            <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Email</p>
+            <p className="text-sm font-semibold text-gray-800 mt-1">{supplier.email}</p>
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-gray-200 p-3">
+          <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Category</p>
+          <p className="text-sm font-semibold text-gray-800 mt-1">{supplier.category}</p>
+        </div>
+
+        <div className="rounded-lg border border-gray-200 p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Status</p>
+            <Badge tone={supplier.status === "ACTIVE" ? "success" : "danger"}>{supplier.status}</Badge>
+          </div>
+          <p className="text-sm text-gray-600 mt-2">This supplier is currently marked with the selected partnership status.</p>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 /* ============================================================
    SUPPLIER MANAGEMENT TAB
    ============================================================ */
@@ -424,6 +537,7 @@ function SuppliersTab() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [supplierModal, setSupplierModal] = useState(null); // null | "create" | supplierObject
+  const [viewSupplier, setViewSupplier] = useState(null);
   const [deleteSupplier, setDeleteSupplier] = useState(null);
 
   const filtered = suppliers.filter((s) => {
@@ -450,6 +564,7 @@ function SuppliersTab() {
       key: "actions", label: "Actions",
       render: (s) => (
         <div className="flex items-center gap-3">
+          <button onClick={() => setViewSupplier(s)} className="text-blue-900 hover:text-blue-700" title="View Details">View</button>
           <button onClick={() => setSupplierModal(s)} className="text-blue-900 hover:text-blue-700" title="Edit"><Pencil size={15} /></button>
           <button onClick={() => setDeleteSupplier(s)} className="text-red-500 hover:text-red-600" title="Delete"><Trash2 size={15} /></button>
         </div>
@@ -488,6 +603,7 @@ function SuppliersTab() {
         footer={<p className="text-xs text-gray-500">Showing {filtered.length} of {suppliers.length} suppliers</p>}
       />
 
+      {viewSupplier && <ViewSupplierModal supplier={viewSupplier} onClose={() => setViewSupplier(null)} />}
       {supplierModal && (
         <SupplierModal supplier={supplierModal === "create" ? null : supplierModal} onClose={() => setSupplierModal(null)} onSave={handleSave} />
       )}

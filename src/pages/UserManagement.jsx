@@ -44,6 +44,64 @@ const PERMISSION_GROUPS = [
   },
 ];
 
+function filterUser(users = [], searchTerm = "", roleFilter = "", statusFilter = "") {
+  const query = searchTerm.trim().toLowerCase();
+  const roleQuery = roleFilter.trim().toLowerCase();
+  const statusQuery = statusFilter.trim().toLowerCase();
+
+  return users.filter((user) => {
+    const name = user?.name?.toLowerCase() ?? "";
+    const username = user?.username?.toLowerCase() ?? "";
+    const role = user?.role?.toLowerCase() ?? "";
+    const status = user?.status?.toLowerCase() ?? "";
+
+    const matchesText = !query || name.includes(query) || username.includes(query);
+    const matchesRole = !roleQuery || role.includes(roleQuery);
+    const matchesStatus = !statusQuery || status.includes(statusQuery);
+
+    return matchesText && matchesRole && matchesStatus;
+  });
+}
+
+const PERMISSION_FUNCTIONS = {
+  view_inventory: "viewInventory()",
+  update_stock: "updateStock()",
+  export_report: "exportReport()",
+  delete_record: "deleteRecord()",
+  create_user: "createUser()",
+  edit_role: "editRole()",
+  reset_password: "resetPassword()",
+  view_logs: "viewLogs()",
+  api_access: "apiAccess()",
+};
+
+const PERMISSION_ACCESS_LEVEL = {
+  view_inventory: "Staff Required",
+  update_stock: "Staff Required",
+  export_report: "Public Access",
+  delete_record: "Admin Only",
+  create_user: "Admin Only",
+  edit_role: "Admin Only",
+  reset_password: "Admin Only",
+  view_logs: "Admin Only",
+  api_access: "Admin Only",
+};
+
+const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((group) =>
+  group.permissions.map((perm) => ({
+    name: perm.key.toUpperCase(),
+    module: group.title.toUpperCase().replace(/ /g, "_"),
+    functionCall: PERMISSION_FUNCTIONS[perm.key] || `${perm.key}()`,
+    accessLevel: PERMISSION_ACCESS_LEVEL[perm.key] || "Staff Required",
+    description: perm.label,
+    key: perm.key,
+  }))
+);
+
+function getPermissionById(permissions = [], permissionKey = "") {
+  return permissions.find((permission) => permission?.key === permissionKey) || null;
+}
+
 /* ============================================================
    TEAM MEMBERS TAB — getAllUser / filterUser / getUserById
    ============================================================ */
@@ -121,12 +179,14 @@ function AddUserModal({ roles, onClose, onSave }) {
 
 function TeamMembersTab({ users, setUsers, roles, onOpenRoleManager, onOpenAuditLog }) {
   const [search, setSearch] = useState("");
+  const [selectedRole, setSelectedRole] = useState("");
+  const [selectedStatus, setSelectedStatus] = useState("");
   const [selectedUser, setSelectedUser] = useState(null);
   const [showAddUser, setShowAddUser] = useState(false);
 
-  const filtered = users.filter(
-    (u) => u.name.toLowerCase().includes(search.toLowerCase()) || u.username.toLowerCase().includes(search.toLowerCase())
-  );
+  const roleOptions = Array.from(new Set(users.map((user) => user.role).filter(Boolean)));
+  const statusOptions = Array.from(new Set(users.map((user) => user.status).filter(Boolean)));
+  const filtered = filterUser(users, search, selectedRole, selectedStatus);
 
   const columns = [
     { key: "name", label: "User", render: (u) => <span><span className="font-semibold text-gray-800">{u.name}</span><br /><span className="text-xs text-gray-400">@{u.username}</span></span> },
@@ -138,13 +198,37 @@ function TeamMembersTab({ users, setUsers, roles, onOpenRoleManager, onOpenAudit
 
   return (
     <div className="space-y-6">
-      <div className="relative w-full sm:w-72">
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-        <input
-          type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name or username..."
-          className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5"
-        />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative w-full sm:w-72">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text" value={search} onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name or username..."
+            className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5"
+          />
+        </div>
+
+        <select
+          value={selectedRole}
+          onChange={(e) => setSelectedRole(e.target.value)}
+          className="w-full sm:w-56 border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"
+        >
+          <option value="">All Roles</option>
+          {roleOptions.map((role) => (
+            <option key={role} value={role}>{role}</option>
+          ))}
+        </select>
+
+        <select
+          value={selectedStatus}
+          onChange={(e) => setSelectedStatus(e.target.value)}
+          className="w-full sm:w-56 border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"
+        >
+          <option value="">All Statuses</option>
+          {statusOptions.map((status) => (
+            <option key={status} value={status}>{status}</option>
+          ))}
+        </select>
       </div>
 
       <DataTable
@@ -261,19 +345,141 @@ function RoleEditorModal({ role, onClose, onSave }) {
               <div key={group.title}>
                 <p className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-2">{group.title}</p>
                 <div className="space-y-2">
-                  {group.permissions.map((perm) => (
-                    <label key={perm.key} className="flex items-start gap-3 p-2.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
-                      <input type="checkbox" checked={permissions.has(perm.key)} onChange={() => togglePermission(perm.key)} className="mt-0.5" />
-                      <div>
-                        <p className="text-xs font-semibold text-gray-800">{perm.key}()</p>
-                        <p className="text-xs text-gray-400">{perm.label}</p>
-                      </div>
-                    </label>
-                  ))}
+                  {group.permissions.map((perm) => {
+                    const permission = getPermissionById(group.permissions, perm.key);
+                    return (
+                      <label key={perm.key} className="flex items-start gap-3 p-2.5 border border-gray-200 rounded-md cursor-pointer hover:bg-gray-50">
+                        <input type="checkbox" checked={permissions.has(perm.key)} onChange={() => togglePermission(perm.key)} className="mt-0.5" />
+                        <div>
+                          <p className="text-xs font-semibold text-gray-800">{permission?.key || perm.key}()</p>
+                          <p className="text-xs text-gray-400">{permission?.label || perm.label}</p>
+                        </div>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             ))}
           </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function PermissionDetailModal({ permission, onClose, onEdit, onDelete }) {
+  if (!permission) return null;
+
+  return (
+    <Modal
+      title={permission.name}
+      subtitle="Modify access control parameters for this system function."
+      onClose={onClose}
+      maxWidth="max-w-3xl"
+      footer={
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onEdit} className="flex h-10 w-10 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-600 hover:border-blue-900 hover:text-blue-900">
+              <Pencil size={16} />
+            </button>
+            <button type="button" onClick={onDelete} className="flex h-10 w-10 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-600 hover:border-red-500 hover:text-red-500">
+              <Trash2 size={16} />
+            </button>
+          </div>
+          <Button onClick={onClose} className="w-full sm:w-auto">Close</Button>
+        </div>
+      }
+    >
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-gray-200 bg-slate-50 p-5">
+            <p className="text-[10px] font-semibold tracking-widest text-gray-400 uppercase">Permission Name</p>
+            <div className="mt-2 rounded-lg border border-gray-200 bg-white px-4 py-3">
+              <p className="text-sm font-semibold text-gray-900">{permission.name}</p>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-gray-200 bg-slate-50 p-5">
+            <p className="text-[10px] font-semibold tracking-widest text-gray-400 uppercase">Module Scope</p>
+            <div className="mt-2 rounded-lg border border-gray-200 bg-white px-4 py-3">
+              <p className="text-sm font-semibold text-gray-900">{permission.module.replace(/_/g, " ")}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-gray-200 bg-slate-50 p-5">
+          <p className="text-[10px] font-semibold tracking-widest text-gray-400 uppercase">Function Call</p>
+          <div className="mt-2 rounded-lg bg-slate-900 px-4 py-3 text-sm font-mono text-white ring-1 ring-inset ring-gray-900/10">{permission.functionCall}</div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-gray-200 bg-slate-50 p-5">
+            <p className="text-[10px] font-semibold tracking-widest text-gray-400 uppercase">Description</p>
+            <div className="mt-2 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700">
+              {permission.description}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-gray-200 bg-slate-50 p-5">
+            <p className="text-[10px] font-semibold tracking-widest text-gray-400 uppercase">Target Access Level</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${permission.accessLevel === "Admin Only" ? "bg-blue-900 text-white" : permission.accessLevel === "Public Access" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+                {permission.accessLevel}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function PermissionsModal({ onClose, onViewDetail }) {
+  const [search, setSearch] = useState("");
+
+  const filtered = ALL_PERMISSIONS.filter((permission) => {
+    const query = search.trim().toLowerCase();
+    return (
+      permission.name.toLowerCase().includes(query) ||
+      permission.module.toLowerCase().includes(query) ||
+      permission.functionCall.toLowerCase().includes(query) ||
+      permission.description.toLowerCase().includes(query)
+    );
+  });
+
+  return (
+    <Modal title="View All Permissions" subtitle="Search and inspect the permission mapping used by the role manager." onClose={onClose} maxWidth="max-w-4xl" footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+      <div className="space-y-4">
+        <div className="relative w-full sm:w-96">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search permission or function..."
+            className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5"
+          />
+        </div>
+
+        <div className="space-y-3">
+          {filtered.map((permission) => (
+            <div key={permission.key} className="grid grid-cols-1 sm:grid-cols-[1.5fr_1fr_1fr_100px] gap-4 items-center rounded-xl border border-gray-200 p-4 hover:bg-gray-50">
+              <div>
+                <p className="text-sm font-semibold text-gray-900">{permission.name}</p>
+                <p className="text-xs text-gray-500 mt-1">{permission.description}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Module</p>
+                <p className="text-sm text-gray-800 mt-1">{permission.module.replace(/_/g, " ")}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Function</p>
+                <p className="text-sm text-gray-800 mt-1">{permission.functionCall}</p>
+              </div>
+              <div className="flex items-center justify-end">
+                <Button variant="secondary" size="sm" onClick={() => onViewDetail(permission)}>View</Button>
+              </div>
+            </div>
+          ))}
+          {filtered.length === 0 && <p className="text-sm text-gray-500">No matching permissions found.</p>}
         </div>
       </div>
     </Modal>
@@ -312,6 +518,8 @@ function AssignRolePanel({ users, roles, onAssign }) {
 
 function RoleManagerTab({ roles, setRoles, users, setUsers }) {
   const [roleModal, setRoleModal] = useState(null); // null | "create" | roleObject
+  const [showPermissions, setShowPermissions] = useState(false);
+  const [detailPermission, setDetailPermission] = useState(null);
 
   const columns = [
     { key: "name", label: "Role Name", render: (r) => <span className="font-semibold text-gray-800 whitespace-nowrap">{r.name}</span> },
@@ -360,6 +568,13 @@ function RoleManagerTab({ roles, setRoles, users, setUsers }) {
         <Button icon={Plus} onClick={() => setRoleModal("create")}>Create New Role</Button>
       </div>
 
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <p className="text-sm text-gray-500">View and manage all permission definitions in one place.</p>
+        </div>
+        <Button variant="secondary" onClick={() => setShowPermissions(true)}>View All Permissions</Button>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         {statCards.map((c) => (
           <Card key={c.label}>
@@ -373,6 +588,26 @@ function RoleManagerTab({ roles, setRoles, users, setUsers }) {
 
       <AssignRolePanel users={users} roles={roles} onAssign={handleAssignRole} />
 
+      {showPermissions && (
+        <PermissionsModal
+          onClose={() => setShowPermissions(false)}
+          onViewDetail={(permission) => {
+            setDetailPermission(permission);
+            setShowPermissions(false);
+          }}
+        />
+      )}
+      {detailPermission && (
+        <PermissionDetailModal
+          permission={detailPermission}
+          onClose={() => setDetailPermission(null)}
+          onEdit={() => {
+            setDetailPermission(null);
+            setShowPermissions(true);
+          }}
+          onDelete={() => setDetailPermission(null)}
+        />
+      )}
       {roleModal && (
         <RoleEditorModal role={roleModal === "create" ? null : roleModal} onClose={() => setRoleModal(null)} onSave={handleSaveRole} />
       )}
