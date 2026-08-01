@@ -458,7 +458,7 @@ function StockInTab() {
   };
 
   const columns = [
-    { key: "sku", label: "SKU", render: (r) => <span className="font-semibold text-blue-900">{r.sku}</span> },
+    { key: "sku", label: "Barcode", render: (r) => <span className="font-semibold text-blue-900">{r.sku}</span> },
     { key: "type", label: "Type", render: (r) => <Badge tone={r.type === "Import" ? "info" : "warning"}>{r.type}</Badge> },
     { key: "supplier", label: "Supplier" },
     { key: "unit", label: "UOM" },
@@ -486,7 +486,7 @@ function StockInTab() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="relative w-full sm:w-72">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by SKU..." className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
+          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by Barcode..." className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
         </div>
         <Button icon={Plus} onClick={() => setShowModal(true)}>New Stock In</Button>
       </div>
@@ -536,7 +536,7 @@ function StockOutTab() {
   };
 
   const columns = [
-    { key: "sku", label: "SKU", render: (r) => <span className="font-semibold text-blue-900">{r.sku}</span> },
+    { key: "sku", label: "Barcode", render: (r) => <span className="font-semibold text-blue-900">{r.sku}</span> },
     { key: "type", label: "Type", render: (r) => <Badge tone={r.type === "Sale" ? "danger" : "warning"}>{r.type}</Badge> },
     { key: "destination", label: "Destination" },
     { key: "unit", label: "UOM" },
@@ -564,7 +564,7 @@ function StockOutTab() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="relative w-full sm:w-72">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by SKU..." className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
+          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by Barcode..." className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
         </div>
         <Button icon={Plus} onClick={() => setShowModal(true)}>New Stock Out</Button>
       </div>
