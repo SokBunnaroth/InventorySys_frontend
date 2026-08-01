@@ -1,17 +1,6 @@
-import React, { useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
-import { X, Plus, Download, Search, Check } from "lucide-react";
-
-const initialOrders = [
-  { po: "PO-2024-8841", supplier: "Global Logistics Corp", orderDate: "Oct 24, 2023", total: "$12,450.00", status: "RECEIVED" },
-  { po: "PO-2024-8842", supplier: "Precision Tools Inc.", orderDate: "Oct 25, 2023", total: "$4,820.50", status: "APPROVED" },
-  { po: "PO-2024-8843", supplier: "Silicon Valley Parts", orderDate: "Oct 26, 2023", total: "$22,100.00", status: "PENDING" },
-];
-
-const initialSuppliers = [
-  { id: "SUP-88210", company: "Global Logistics Inc.", contact: "Elena Wagner", email: "e.wagner@global-log.de", category: "Freight", status: "ACTIVE" },
-  { id: "SUP-88211", company: "Precision Parts Co.", contact: "Kenji Sato", email: "kenji@precision.jp", category: "Hardware", status: "ACTIVE" },
-];
+import React, { useState } from "react";
+import { Plus, Search, Download, Pencil, Trash2, X, AlertTriangle } from "lucide-react";
+import { PageHeader, Card, Badge, Button, TabGroup, DataTable, Modal, FormField, ResultModal, inputClass } from "../components/ui";
 
 const PRODUCT_SUGGESTIONS = [
   "AX-900 High-Capacity Servo Motor",
@@ -22,28 +11,39 @@ const PRODUCT_SUGGESTIONS = [
   "Circuit Board Assembly Rev C",
 ];
 
-function ResultModal({ status, successMessage, errorMessage, onClose }) {
-  if (!status) return null;
-  const isSuccess = status === "success";
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[60] px-4">
-      <div className="bg-white rounded-xl p-8 w-full max-w-sm text-center shadow-xl">
-        <div className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-4 ${isSuccess ? "bg-emerald-100" : "bg-red-100"}`}>
-          {isSuccess ? <Check className="text-emerald-500" size={28} /> : <X className="text-red-500" size={28} />}
-        </div>
-        <h3 className="text-lg font-bold text-gray-900">{isSuccess ? "Saved Successfully!" : "Save Failed"}</h3>
-        <p className="text-sm text-gray-500 mt-2">{isSuccess ? successMessage : errorMessage}</p>
-        <button
-          onClick={onClose}
-          className={`w-full mt-6 py-2.5 rounded-md text-sm font-semibold text-white ${isSuccess ? "bg-blue-900 hover:bg-blue-800" : "bg-gray-900 hover:bg-gray-800"}`}
-        >
-          {isSuccess ? "Continue" : "Dismiss"}
-        </button>
-      </div>
-    </div>
-  );
+const initialOrders = [
+  { po: "PO-2024-8841", supplier: "Global Logistics Corp", orderDate: "Oct 24, 2023", deliveryDate: "Oct 28, 2023", total: "$12,450.00", status: "RECEIVED" },
+  { po: "PO-2024-8842", supplier: "Precision Tools Inc.", orderDate: "Oct 25, 2023", deliveryDate: "Nov 02, 2023", total: "$4,820.50", status: "APPROVED" },
+  { po: "PO-2024-8843", supplier: "Silicon Valley Parts", orderDate: "Oct 26, 2023", deliveryDate: "Nov 10, 2023", total: "$22,100.00", status: "PENDING" },
+  { po: "PO-2024-8844", supplier: "Nippon Steel", orderDate: "Oct 26, 2023", deliveryDate: "--", total: "$850.00", status: "CANCELLED" },
+];
+
+const initialSuppliers = [
+  { id: "SUP-88210", company: "Global Logistics Inc.", contact: "Elena Wagner", email: "e.wagner@global-log.de", category: "Freight", status: "ACTIVE", date: "Jan 12, 2024" },
+  { id: "SUP-88211", company: "Precision Parts Co.", contact: "Kenji Sato", email: "kenji@precision.jp", category: "Hardware", status: "ACTIVE", date: "Feb 05, 2024" },
+  { id: "SUP-88212", company: "North Star Packaging", contact: "Sarah Miller", email: "s.miller@nstarpack.com", category: "Consumables", status: "INACTIVE", date: "Nov 22, 2023" },
+];
+
+const STATUS_TONE = {
+  RECEIVED: "success",
+  APPROVED: "info",
+  PENDING: "warning",
+  CANCELLED: "danger",
+  DRAFT: "neutral",
+};
+
+/* ---------- Module tabs ---------- */
+function PurchasingTabs({ active, onChange }) {
+  const tabs = [
+    { key: "orders", label: "Purchase Orders" },
+    { key: "suppliers", label: "Supplier Management" },
+  ];
+  return <TabGroup tabs={tabs} active={active} onChange={onChange} />;
 }
 
+/* ============================================================
+   PURCHASE ORDER — Create/Update modal
+   ============================================================ */
 function POModal({ po, onClose, onSave }) {
   const isEdit = !!po;
   const [poNumber] = useState(po?.po || "PO-XXXX");
@@ -57,12 +57,10 @@ function POModal({ po, onClose, onSave }) {
   const [items, setItems] = useState([{ product: "", qty: 1, price: 0 }]);
   const [modalStatus, setModalStatus] = useState(null);
 
-  const updateItem = (index, field, value) => {
-    setItems((prev) => prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)));
-  };
-
+  const updateItem = (i, field, value) =>
+    setItems((prev) => prev.map((item, idx) => (idx === i ? { ...item, [field]: value } : item)));
   const addItem = () => setItems((prev) => [...prev, { product: "", qty: 1, price: 0 }]);
-  const removeItem = (index) => setItems((prev) => prev.filter((_, i) => i !== index));
+  const removeItem = (i) => setItems((prev) => prev.filter((_, idx) => idx !== i));
 
   const subtotal = items.reduce((sum, i) => sum + i.qty * i.price, 0);
   const grandTotal = subtotal + Number(shipping || 0);
@@ -73,7 +71,11 @@ function POModal({ po, onClose, onSave }) {
       setModalStatus("error");
       return;
     }
-    onSave?.({ poNumber, status, supplier, poDate, expectedDelivery, paymentTerms, notes, items, grandTotal });
+    onSave({
+      po: poNumber === "PO-XXXX" ? `PO-2024-${Math.floor(Math.random() * 9000 + 1000)}` : poNumber,
+      supplier, orderDate: poDate || "--", deliveryDate: expectedDelivery || "--",
+      total: `$${grandTotal.toFixed(2)}`, status: status.toUpperCase(),
+    });
     setModalStatus("success");
   };
 
@@ -85,251 +87,109 @@ function POModal({ po, onClose, onSave }) {
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
-        <div className="bg-white rounded-xl w-full max-w-2xl p-6 relative max-h-[90vh] overflow-y-auto">
-          <button onClick={onClose} className="absolute top-5 right-5 text-gray-400 hover:text-gray-600">
-            <X size={20} />
-          </button>
-
-          <h3 className="text-lg font-bold text-gray-900">
-            {isEdit ? "Update Purchase Order" : "Create Purchase Order"}
-          </h3>
-          <p className="text-sm text-gray-500 mt-1">
-            Generate a formal procurement request for your suppliers.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                PO Number
-              </label>
-              <input
-                type="text"
-                value={poNumber}
-                disabled
-                className="w-full mt-1 border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 text-gray-400"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Status
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"
-              >
-                <option>Draft</option>
-                <option>Pending</option>
-                <option>Approved</option>
-                <option>Shipped</option>
-                <option>Received</option>
-                <option>Cancelled</option>
+      <Modal
+        title={isEdit ? "Update Purchase Order" : "Create Purchase Order"}
+        subtitle={isEdit ? `Modify order details and line items for ${po.po}.` : "Generate a formal procurement request for your suppliers."}
+        onClose={onClose}
+        maxWidth="max-w-2xl"
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button onClick={handleSave}>{isEdit ? "Update PO" : "Save PO"}</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="PO Number">
+              <input type="text" value={poNumber} disabled className={`${inputClass} bg-gray-50 text-gray-400`} />
+            </FormField>
+            <FormField label="Status">
+              <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputClass} text-gray-600`}>
+                <option>Draft</option><option>Pending</option><option>Approved</option><option>Shipped</option><option>Received</option><option>Cancelled</option>
               </select>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Supplier
-              </label>
-              <select
-                value={supplier}
-                onChange={(e) => setSupplier(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"
-              >
-                <option value="">Select Supplier</option>
-                <option>Global Logistics Corp</option>
-                <option>Precision Tools Inc.</option>
-                <option>Silicon Valley Parts</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                PO Date
-              </label>
-              <input
-                type="date"
-                value={poDate}
-                onChange={(e) => setPoDate(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Expected Delivery
-              </label>
-              <input
-                type="date"
-                value={expectedDelivery}
-                onChange={(e) => setExpectedDelivery(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Payment Terms
-              </label>
-              <select
-                value={paymentTerms}
-                onChange={(e) => setPaymentTerms(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"
-              >
-                <option>Net 30</option>
-                <option>Net 60</option>
-                <option>Due on Receipt</option>
-              </select>
-            </div>
+            </FormField>
           </div>
 
-          <div className="mt-6">
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Line Items
-              </label>
-              <button
-                onClick={addItem}
-                className="flex items-center gap-1 text-xs font-semibold text-blue-900 hover:underline"
-              >
-                <Plus size={13} />
-                Add Item
-              </button>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Supplier">
+              <select value={supplier} onChange={(e) => setSupplier(e.target.value)} className={`${inputClass} text-gray-600`}>
+                <option value="">Select Supplier</option>
+                <option>Global Logistics Corp</option><option>Precision Tools Inc.</option><option>Silicon Valley Parts</option>
+              </select>
+            </FormField>
+            <FormField label="PO Date">
+              <input type="date" value={poDate} onChange={(e) => setPoDate(e.target.value)} className={inputClass} />
+            </FormField>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Expected Delivery">
+              <input type="date" value={expectedDelivery} onChange={(e) => setExpectedDelivery(e.target.value)} className={inputClass} />
+            </FormField>
+            <FormField label="Payment Terms">
+              <select value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} className={`${inputClass} text-gray-600`}>
+                <option>Net 30</option><option>Net 60</option><option>Due on Receipt</option>
+              </select>
+            </FormField>
+          </div>
+
+          <FormField label="Line Items">
             <datalist id="product-suggestions">
-              {PRODUCT_SUGGESTIONS.map((p) => (
-                <option key={p} value={p} />
-              ))}
+              {PRODUCT_SUGGESTIONS.map((p) => <option key={p} value={p} />)}
             </datalist>
-
             <div className="space-y-2">
               {items.map((item, i) => (
-                <div
-                  key={i}
-                  className="grid grid-cols-[1fr_60px_90px_90px_28px] gap-2 items-center border border-gray-200 rounded-md p-2"
-                >
+                <div key={i} className="grid grid-cols-[1fr_60px_90px_90px_28px] gap-2 items-center border border-gray-200 rounded-md p-2">
                   <input
-                    type="text"
-                    list="product-suggestions"
-                    value={item.product}
+                    type="text" list="product-suggestions" value={item.product}
                     onChange={(e) => updateItem(i, "product", e.target.value)}
                     placeholder="Product name or SKU"
                     className="text-sm border border-gray-300 rounded-md px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 w-full"
                   />
                   <input
-                    type="number"
-                    min={1}
-                    value={item.qty}
+                    type="number" min={1} value={item.qty}
                     onChange={(e) => updateItem(i, "qty", Number(e.target.value))}
-                    placeholder="Qty"
                     className="text-sm border border-gray-300 rounded-md px-2 py-1.5 text-center focus:outline-none focus:ring-1 focus:ring-blue-500 w-full"
                   />
                   <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={item.price}
+                    type="number" min={0} step="0.01" value={item.price}
                     onChange={(e) => updateItem(i, "price", Number(e.target.value))}
-                    placeholder="Unit Price"
                     className="text-sm border border-gray-300 rounded-md px-2 py-1.5 text-center focus:outline-none focus:ring-1 focus:ring-blue-500 w-full"
                   />
-                  <span className="text-sm font-semibold text-gray-700 text-center">
-                    ${(item.qty * item.price).toFixed(2)}
-                  </span>
+                  <span className="text-sm font-semibold text-gray-700 text-center">${(item.qty * item.price).toFixed(2)}</span>
                   {items.length > 1 && (
-                    <button onClick={() => removeItem(i)} className="text-gray-400 hover:text-red-500 flex justify-center">
-                      <X size={14} />
-                    </button>
+                    <button onClick={() => removeItem(i)} className="text-gray-400 hover:text-red-500 flex justify-center"><X size={14} /></button>
                   )}
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-[1fr_60px_90px_90px_28px] gap-2 mt-1 px-2">
-              <span className="text-[10px] text-gray-400">Product</span>
-              <span className="text-[10px] text-gray-400 text-center">Qty</span>
-              <span className="text-[10px] text-gray-400 text-center">Unit Price</span>
-              <span className="text-[10px] text-gray-400 text-center">Total</span>
-              <span />
-            </div>
-          </div>
+            <button onClick={addItem} className="flex items-center gap-1 text-xs font-semibold text-blue-900 hover:underline mt-2">
+              <Plus size={13} />Add Item
+            </button>
+          </FormField>
 
-          {isEdit && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5">
-              <div>
-                <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                  PO Number
-                </label>
-                <input type="text" value={poNumber} disabled className="w-full mt-1 border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 text-gray-400" />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                  Status
-                </label>
-                <input type="text" value={status} disabled className="w-full mt-1 border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 text-gray-400" />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                  Created By
-                </label>
-                <input type="text" defaultValue="Current User" disabled className="w-full mt-1 border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 text-gray-400" />
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Notes / Remarks
-              </label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Special handling instructions, delivery notes, etc."
-                rows={3}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5 resize-none"
-              />
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Notes / Remarks">
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className={`${inputClass} resize-none`} />
+            </FormField>
             <div className="bg-gray-50 rounded-md p-4 space-y-2 h-fit">
-              <div className="flex justify-between text-sm text-gray-500">
-                <span>Subtotal</span>
-                <span>${subtotal.toFixed(2)}</span>
-              </div>
+              <div className="flex justify-between text-sm text-gray-500"><span>Subtotal</span><span>${subtotal.toFixed(2)}</span></div>
               <div className="flex justify-between items-center text-sm text-gray-500">
                 <span>Shipping (Est.)</span>
-                <input
-                  type="number"
-                  value={shipping}
-                  onChange={(e) => setShipping(e.target.value)}
-                  className="w-20 border border-gray-300 rounded-md text-sm px-2 py-1 text-right"
-                />
+                <input type="number" value={shipping} onChange={(e) => setShipping(e.target.value)} className="w-20 border border-gray-300 rounded-md text-sm px-2 py-1 text-right" />
               </div>
               <div className="flex justify-between text-sm font-bold text-gray-900 pt-2 border-t border-gray-200">
-                <span>Grand Total</span>
-                <span>${grandTotal.toFixed(2)}</span>
+                <span>Grand Total</span><span>${grandTotal.toFixed(2)}</span>
               </div>
             </div>
           </div>
-
-          <div className="flex flex-col sm:flex-row justify-end gap-3 mt-6">
-            <button
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-md border border-gray-300 text-sm font-semibold text-gray-600 hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              className="px-5 py-2.5 rounded-md bg-blue-900 text-white text-sm font-semibold hover:bg-blue-800"
-            >
-              Save PO
-            </button>
-          </div>
         </div>
-      </div>
+      </Modal>
 
       <ResultModal
         status={modalStatus}
+        title="Purchase Order Saved"
         successMessage="The purchase order has been saved successfully."
         errorMessage="Please select a supplier and enter at least one product name before saving."
         onClose={handleCloseResult}
@@ -338,12 +198,123 @@ function POModal({ po, onClose, onSave }) {
   );
 }
 
+function DeletePOModal({ po, onClose, onConfirm }) {
+  return (
+    <Modal
+      title="Confirm Deletion"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" icon={Trash2} onClick={() => { onConfirm(po); onClose(); }}>Delete PO</Button>
+        </>
+      }
+    >
+      <div className="text-center">
+        <div className="w-14 h-14 rounded-full bg-red-100 mx-auto flex items-center justify-center mb-4">
+          <AlertTriangle className="text-red-500" size={26} />
+        </div>
+        <p className="text-sm text-gray-500">
+          Are you sure you want to delete <span className="font-semibold text-gray-800">{po.po}</span>? This action cannot be undone.
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
+/* ============================================================
+   PURCHASE ORDERS TAB
+   ============================================================ */
+function OrdersTab() {
+  const [orders, setOrders] = useState(initialOrders);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [poModal, setPoModal] = useState(null); // null | "create" | poObject
+  const [deletePo, setDeletePo] = useState(null);
+
+  const filtered = orders.filter((o) => {
+    const matchesSearch = o.po.toLowerCase().includes(search.toLowerCase()) || o.supplier.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = !statusFilter || o.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const handleSave = (data) => {
+    setOrders((prev) => {
+      const exists = prev.some((o) => o.po === poModal?.po && poModal !== "create");
+      return exists ? prev.map((o) => (o.po === poModal.po ? data : o)) : [data, ...prev];
+    });
+  };
+
+  const columns = [
+    { key: "po", label: "PO Number", render: (o) => <span className="text-blue-900 font-semibold whitespace-nowrap">{o.po}</span> },
+    { key: "supplier", label: "Supplier" },
+    { key: "orderDate", label: "Order Date" },
+    { key: "deliveryDate", label: "Delivery Date" },
+    { key: "total", label: "Total", render: (o) => <span className="font-semibold text-gray-800">{o.total}</span> },
+    { key: "status", label: "Status", render: (o) => <Badge tone={STATUS_TONE[o.status] || "neutral"}>{o.status}</Badge> },
+    {
+      key: "actions", label: "Actions",
+      render: (o) => (
+        <div className="flex items-center gap-3">
+          <button onClick={() => setPoModal(o)} className="text-blue-900 hover:text-blue-700" title="Edit"><Pencil size={15} /></button>
+          <button onClick={() => setDeletePo(o)} className="text-red-500 hover:text-red-600" title="Delete"><Trash2 size={15} /></button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <h3 className="text-lg font-bold text-gray-900">Purchase Order Management</h3>
+        <div className="flex items-center gap-3">
+          <Button variant="secondary" icon={Download}>Export PDF</Button>
+          <Button icon={Plus} onClick={() => setPoModal("create")}>Create PO</Button>
+        </div>
+      </div>
+
+      <Card>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search PO number or supplier..." className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
+          </div>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600">
+            <option value="">All Statuses</option>
+            <option>DRAFT</option><option>PENDING</option><option>APPROVED</option><option>RECEIVED</option><option>CANCELLED</option>
+          </select>
+        </div>
+      </Card>
+
+      <DataTable
+        columns={columns}
+        rows={filtered}
+        rowKey="po"
+        emptyText="No purchase orders match your filters."
+        footer={<p className="text-xs text-gray-500">Showing {filtered.length} of {orders.length} purchase orders</p>}
+      />
+
+      {poModal && (
+        <POModal po={poModal === "create" ? null : poModal} onClose={() => setPoModal(null)} onSave={handleSave} />
+      )}
+      {deletePo && (
+        <DeletePOModal po={deletePo} onClose={() => setDeletePo(null)} onConfirm={(o) => setOrders((prev) => prev.filter((x) => x.po !== o.po))} />
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   SUPPLIER — Add/Update modal
+   ============================================================ */
 function SupplierModal({ supplier, onClose, onSave }) {
   const isEdit = !!supplier;
   const [company, setCompany] = useState(supplier?.company || "");
   const [contact, setContact] = useState(supplier?.contact || "");
   const [email, setEmail] = useState(supplier?.email || "");
+  const [phone, setPhone] = useState("");
   const [category, setCategory] = useState(supplier?.category || "");
+  const [address, setAddress] = useState("");
   const [modalStatus, setModalStatus] = useState(null);
 
   const handleSave = () => {
@@ -351,7 +322,12 @@ function SupplierModal({ supplier, onClose, onSave }) {
       setModalStatus("error");
       return;
     }
-    onSave?.({ company, contact, email, category });
+    onSave({
+      id: supplier?.id || `SUP-${Math.floor(Math.random() * 90000 + 10000)}`,
+      company, contact, email, category,
+      status: supplier?.status || "ACTIVE",
+      date: supplier?.date || new Date().toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }),
+    });
     setModalStatus("success");
   };
 
@@ -363,80 +339,51 @@ function SupplierModal({ supplier, onClose, onSave }) {
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
-        <div className="bg-white rounded-xl w-full max-w-lg p-6 relative max-h-[90vh] overflow-y-auto">
-          <button onClick={onClose} className="absolute top-5 right-5 text-gray-400 hover:text-gray-600">
-            <X size={20} />
-          </button>
-          <h3 className="text-lg font-bold text-gray-900">{isEdit ? "Update Supplier" : "Add Supplier"}</h3>
-          <div className="mt-5 space-y-4">
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Company Name
-              </label>
-              <input
-                type="text"
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Contact Person
-              </label>
-              <input
-                type="text"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Email
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
-                Category
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full mt-1 border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"
-              >
-                <option value="">Select Category</option>
-                <option>Freight</option>
-                <option>Hardware</option>
-              </select>
-            </div>
+      <Modal
+        title={isEdit ? "Update Supplier" : "Add Supplier"}
+        subtitle="Manage and monitor global supply chain partners."
+        onClose={onClose}
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button onClick={handleSave}>{isEdit ? "Save Changes" : "Save Supplier"}</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Company Name">
+              <input type="text" value={company} onChange={(e) => setCompany(e.target.value)} className={inputClass} />
+            </FormField>
+            <FormField label="Contact Person">
+              <input type="text" value={contact} onChange={(e) => setContact(e.target.value)} className={inputClass} />
+            </FormField>
           </div>
-          <div className="flex flex-col sm:flex-row justify-end gap-3 mt-6">
-            <button
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-md border border-gray-300 text-sm font-semibold text-gray-600 hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              className="px-5 py-2.5 rounded-md bg-blue-900 text-white text-sm font-semibold hover:bg-blue-800"
-            >
-              {isEdit ? "Save Changes" : "Save Supplier"}
-            </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Email Address">
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+            </FormField>
+            <FormField label="Contact Number">
+              <input type="text" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
+            </FormField>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Category">
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputClass} text-gray-600`}>
+                <option value="">Select Category</option>
+                <option>Freight</option><option>Hardware</option><option>Consumables</option><option>Raw Materials</option>
+              </select>
+            </FormField>
+            <FormField label="Headquarters Address">
+              <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, City, State, Zip Code" className={inputClass} />
+            </FormField>
           </div>
         </div>
-      </div>
+      </Modal>
 
       <ResultModal
         status={modalStatus}
+        title="Supplier Saved"
         successMessage="The supplier has been saved successfully."
         errorMessage="Please enter a company name before saving."
         onClose={handleCloseResult}
@@ -445,123 +392,126 @@ function SupplierModal({ supplier, onClose, onSave }) {
   );
 }
 
-export default function PurchasingManagement() {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState("orders");
-  const [orders] = useState(initialOrders);
-  const [suppliers] = useState(initialSuppliers);
-  const [poModal, setPoModal] = useState(null);
-  const [supplierModal, setSupplierModal] = useState(null);
+function DeleteSupplierModal({ supplier, onClose, onConfirm }) {
+  return (
+    <Modal
+      title="Confirm Deletion"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" icon={Trash2} onClick={() => { onConfirm(supplier); onClose(); }}>Delete Supplier</Button>
+        </>
+      }
+    >
+      <div className="text-center">
+        <div className="w-14 h-14 rounded-full bg-red-100 mx-auto flex items-center justify-center mb-4">
+          <AlertTriangle className="text-red-500" size={26} />
+        </div>
+        <p className="text-sm text-gray-500">
+          Are you sure you want to delete <span className="font-semibold text-gray-800">{supplier.company}</span>? This action cannot be undone.
+        </p>
+      </div>
+    </Modal>
+  );
+}
 
-  useEffect(() => {
-    if (searchParams.get("action") === "create-po") {
-      setActiveTab("orders");
-      setPoModal("create");
-      navigate("/purchasing", { replace: true });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+/* ============================================================
+   SUPPLIER MANAGEMENT TAB
+   ============================================================ */
+function SuppliersTab() {
+  const [suppliers, setSuppliers] = useState(initialSuppliers);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [supplierModal, setSupplierModal] = useState(null); // null | "create" | supplierObject
+  const [deleteSupplier, setDeleteSupplier] = useState(null);
 
-  const statusStyles = {
-    RECEIVED: "bg-emerald-100 text-emerald-600",
-    APPROVED: "bg-blue-100 text-blue-600",
-    PENDING: "bg-amber-100 text-amber-600",
+  const filtered = suppliers.filter((s) => {
+    const matchesSearch = s.company.toLowerCase().includes(search.toLowerCase());
+    const matchesStatus = !statusFilter || s.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const handleSave = (data) => {
+    setSuppliers((prev) => {
+      const exists = prev.some((s) => s.id === supplierModal?.id && supplierModal !== "create");
+      return exists ? prev.map((s) => (s.id === supplierModal.id ? data : s)) : [data, ...prev];
+    });
   };
+
+  const columns = [
+    { key: "id", label: "Supplier ID", render: (s) => <span className="text-blue-900 font-semibold whitespace-nowrap">{s.id}</span> },
+    { key: "company", label: "Company Name", render: (s) => <span className="font-semibold text-gray-800">{s.company}</span> },
+    { key: "contact", label: "Contact", render: (s) => <div><span className="text-gray-700">{s.contact}</span><br /><span className="text-xs text-gray-400">{s.email}</span></div> },
+    { key: "category", label: "Category", render: (s) => <Badge tone="neutral">{s.category}</Badge> },
+    { key: "status", label: "Status", render: (s) => <Badge tone={s.status === "ACTIVE" ? "success" : "danger"}>{s.status}</Badge> },
+    { key: "date", label: "Created Date" },
+    {
+      key: "actions", label: "Actions",
+      render: (s) => (
+        <div className="flex items-center gap-3">
+          <button onClick={() => setSupplierModal(s)} className="text-blue-900 hover:text-blue-700" title="Edit"><Pencil size={15} /></button>
+          <button onClick={() => setDeleteSupplier(s)} className="text-red-500 hover:text-red-600" title="Delete"><Trash2 size={15} /></button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-gray-900">Supplier Management</h3>
+          <p className="text-sm text-gray-500">Manage and monitor global supply chain partners.</p>
+        </div>
+        <Button icon={Plus} onClick={() => setSupplierModal("create")}>Add Supplier</Button>
+      </div>
+
+      <Card>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search suppliers..." className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
+          </div>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600">
+            <option value="">All Partners</option>
+            <option>ACTIVE</option><option>INACTIVE</option>
+          </select>
+        </div>
+      </Card>
+
+      <DataTable
+        columns={columns}
+        rows={filtered}
+        rowKey="id"
+        emptyText="No suppliers match your filters."
+        footer={<p className="text-xs text-gray-500">Showing {filtered.length} of {suppliers.length} suppliers</p>}
+      />
+
+      {supplierModal && (
+        <SupplierModal supplier={supplierModal === "create" ? null : supplierModal} onClose={() => setSupplierModal(null)} onSave={handleSave} />
+      )}
+      {deleteSupplier && (
+        <DeleteSupplierModal supplier={deleteSupplier} onClose={() => setDeleteSupplier(null)} onConfirm={(s) => setSuppliers((prev) => prev.filter((x) => x.id !== s.id))} />
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   MAIN PAGE
+   ============================================================ */
+export default function PurchasingManagement() {
+  const [activeTab, setActiveTab] = useState("orders");
 
   return (
     <>
-      <div>
-        <h2 className="text-xl font-bold text-gray-900">Purchasing Management</h2>
-        <p className="text-sm text-gray-500">Manage purchase orders and supplier relationships.</p>
-      </div>
+      <PageHeader title="Purchasing Management" subtitle="Manage purchase orders and supplier relationships." />
 
-      <div className="flex items-center gap-2">
-        <button onClick={() => setActiveTab("orders")} className={`px-4 py-2 rounded-md text-sm font-semibold ${activeTab === "orders" ? "bg-blue-900 text-white" : "border border-gray-300 text-gray-600"}`}>Purchase Orders</button>
-        <button onClick={() => setActiveTab("suppliers")} className={`px-4 py-2 rounded-md text-sm font-semibold ${activeTab === "suppliers" ? "bg-blue-900 text-white" : "border border-gray-300 text-gray-600"}`}>Supplier Management</button>
-      </div>
+      <PurchasingTabs active={activeTab} onChange={setActiveTab} />
 
-      {activeTab === "orders" && (
-        <div className="space-y-6">
-          <div className="flex justify-end gap-3">
-            <button className="flex items-center gap-2 border border-gray-300 text-gray-600 text-sm font-semibold px-4 py-2.5 rounded-md hover:bg-gray-50">
-              <Download size={15} />Export PDF
-            </button>
-            <button onClick={() => setPoModal("create")} className="flex items-center gap-2 bg-blue-900 text-white text-sm font-semibold px-4 py-2.5 rounded-md hover:bg-blue-800">
-              <Plus size={15} />Create PO
-            </button>
-          </div>
-          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-            <table className="w-full text-sm min-w-[700px]">
-              <thead>
-                <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
-                  <th className="text-left font-semibold px-5 py-3">PO Number</th>
-                  <th className="text-left font-semibold px-5 py-3">Supplier</th>
-                  <th className="text-left font-semibold px-5 py-3">Order Date</th>
-                  <th className="text-left font-semibold px-5 py-3">Total</th>
-                  <th className="text-left font-semibold px-5 py-3">Status</th>
-                  <th className="text-left font-semibold px-5 py-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map((o) => (
-                  <tr key={o.po} className="border-b border-gray-100 last:border-0">
-                    <td className="px-5 py-3 text-blue-900 font-semibold whitespace-nowrap">{o.po}</td>
-                    <td className="px-5 py-3 text-gray-700 whitespace-nowrap">{o.supplier}</td>
-                    <td className="px-5 py-3 text-gray-500 whitespace-nowrap">{o.orderDate}</td>
-                    <td className="px-5 py-3 text-gray-700 font-semibold whitespace-nowrap">{o.total}</td>
-                    <td className="px-5 py-3"><span className={`text-[11px] font-semibold px-2 py-1 rounded ${statusStyles[o.status]}`}>{o.status}</span></td>
-                    <td className="px-5 py-3"><button onClick={() => setPoModal(o)} className="text-xs font-semibold text-blue-900 hover:underline">View / Edit</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {activeTab === "suppliers" && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="relative">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input type="text" placeholder="Search suppliers..." className="border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5 w-64" />
-            </div>
-            <button onClick={() => setSupplierModal("create")} className="flex items-center gap-2 bg-blue-900 text-white text-sm font-semibold px-4 py-2.5 rounded-md hover:bg-blue-800">
-              <Plus size={15} />Add Supplier
-            </button>
-          </div>
-          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-            <table className="w-full text-sm min-w-[700px]">
-              <thead>
-                <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
-                  <th className="text-left font-semibold px-5 py-3">Supplier ID</th>
-                  <th className="text-left font-semibold px-5 py-3">Company</th>
-                  <th className="text-left font-semibold px-5 py-3">Contact</th>
-                  <th className="text-left font-semibold px-5 py-3">Category</th>
-                  <th className="text-left font-semibold px-5 py-3">Status</th>
-                  <th className="text-left font-semibold px-5 py-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {suppliers.map((s) => (
-                  <tr key={s.id} className="border-b border-gray-100 last:border-0">
-                    <td className="px-5 py-3 text-blue-900 font-semibold whitespace-nowrap">{s.id}</td>
-                    <td className="px-5 py-3 font-semibold text-gray-800">{s.company}</td>
-                    <td className="px-5 py-3"><span className="text-gray-700">{s.contact}</span><br /><span className="text-xs text-gray-400">{s.email}</span></td>
-                    <td className="px-5 py-3"><span className="text-[11px] font-semibold bg-gray-100 text-gray-600 px-2 py-1 rounded">{s.category}</span></td>
-                    <td className="px-5 py-3"><span className="text-[11px] font-semibold px-2 py-1 rounded bg-emerald-100 text-emerald-600">{s.status}</span></td>
-                    <td className="px-5 py-3"><button onClick={() => setSupplierModal(s)} className="text-xs font-semibold text-blue-900 hover:underline">Edit</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {poModal && <POModal po={poModal === "create" ? null : poModal} onClose={() => setPoModal(null)} onSave={(d) => console.log("Saved PO:", d)} />}
-      {supplierModal && <SupplierModal supplier={supplierModal === "create" ? null : supplierModal} onClose={() => setSupplierModal(null)} onSave={(d) => console.log("Saved supplier:", d)} />}
+      {activeTab === "orders" && <OrdersTab />}
+      {activeTab === "suppliers" && <SuppliersTab />}
     </>
   );
 }
