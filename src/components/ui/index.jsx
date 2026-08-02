@@ -1,5 +1,5 @@
 import React from "react";
-import { X, Check } from "lucide-react";
+import { X, Check, Search, Trash2, AlertTriangle } from "lucide-react";
 
 /* ============================================================
    PageHeader — title + subtitle + optional action button.
@@ -218,5 +218,62 @@ export function ResultModal({ status, title = "Saved", successMessage, errorMess
         </button>
       </div>
     </div>
+  );
+}
+
+/* ============================================================
+   FilterBar — search + up to 2 dropdown filters, one row.
+   Used by every module's list view (Product, User, Purchasing).
+   ============================================================ */
+export function FilterBar({ search, setSearch, searchPlaceholder, filters = [] }) {
+  return (
+    <Card>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="relative">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={searchPlaceholder}
+            className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5"
+          />
+        </div>
+        {filters.map((f) => (
+          <select key={f.label} value={f.value} onChange={(e) => f.onChange(e.target.value)} className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600">
+            <option value="">{f.label}</option>
+            {f.options.map((o) => <option key={o}>{o}</option>)}
+          </select>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/* ============================================================
+   DeleteConfirmModal — generic "are you sure" dialog used by
+   every module's delete action.
+   ============================================================ */
+export function DeleteConfirmModal({ title, name, onClose, onConfirm }) {
+  return (
+    <Modal
+      title="Confirm Deletion"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" icon={Trash2} onClick={() => { onConfirm(); onClose(); }}>{title}</Button>
+        </>
+      }
+    >
+      <div className="text-center">
+        <div className="w-14 h-14 rounded-full bg-red-100 mx-auto flex items-center justify-center mb-4">
+          <AlertTriangle className="text-red-500" size={26} />
+        </div>
+        <p className="text-sm text-gray-500">
+          Are you sure you want to delete <span className="font-semibold text-gray-800">{name}</span>? This action cannot be undone.
+        </p>
+      </div>
+    </Modal>
   );
 }
