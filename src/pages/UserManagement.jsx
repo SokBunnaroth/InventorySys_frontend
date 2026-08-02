@@ -1,28 +1,27 @@
 import React, { useState } from "react";
-import { Plus, Search, Pencil, Trash2, AlertTriangle, ShieldCheck, Mail } from "lucide-react";
-import { PageHeader, Card, Badge, Button, TabGroup, DataTable, Modal, FormField, ResultModal, inputClass, disabledInputClass } from "../components/ui";
+import { Plus, Pencil, Trash2, Eye, ShieldCheck, Mail } from "lucide-react";
+import {
+  PageHeader, Card, Badge, Button, TabGroup, DataTable, Modal,
+  FormField, ResultModal, FilterBar, DeleteConfirmModal, inputClass, disabledInputClass,
+} from "../components/ui";
 
+/* ---------- Mock data (replace with API calls) ---------- */
 const initialUsers = [
   { username: "m.chen", name: "Marcus Chen", email: "m.chen@kinetic-inv.com", role: "Operations Manager", status: "Active" },
   { username: "s.jenkins", name: "Sarah Jenkins", email: "s.jenkins@kinetic-inv.com", role: "Warehouse Supervisor", status: "Active" },
   { username: "r.vance", name: "Robert Vance", email: "r.vance@kinetic-inv.com", role: "Logistics Specialist", status: "Inactive" },
-  { username: "e.rod", name: "Elena Rodriguez", email: "e.rod@kinetic-inv.com", role: "Admin Access", status: "Active" },
 ];
 
 const initialRoles = [
   { name: "Super Admin", description: "Full system access, including billing and security.", status: "Active", users: 3 },
   { name: "Warehouse Manager", description: "Manage inventory, stock levels, and warehouse staff.", status: "Active", users: 12 },
   { name: "Inventory Specialist", description: "Create and update product listings and SKU data.", status: "Active", users: 45 },
-  { name: "Read-Only Viewer", description: "View reports and data without modification rights.", status: "Inactive", users: 88 },
 ];
 
 const initialPermissions = [
   { name: "CREATE_USER_ACCOUNT", module: "Authentication", functionCall: "createUser()", access: "Admin Only", description: "Allows admin to spawn new credentials and assign initial roles." },
   { name: "USER_LOGIN_GATE", module: "Authentication", functionCall: "login()", access: "Public", description: "Standard endpoint for identity verification and session creation." },
-  { name: "VIEW_SYSTEM_PERMISSIONS", module: "RBAC", functionCall: "viewAllPermission()", access: "Admin Only", description: "Access to the current view; governs visibility of the system's entire API capability list." },
   { name: "UPDATE_USER_ROLE", module: "RBAC", functionCall: "assignRoleToUser()", access: "Admin Only", description: "Critical bridge function for mapping identity to capability sets." },
-  { name: "GET_ALL_USERS", module: "Account States", functionCall: "getAllUser()", access: "Staff Required", description: "Display all registered users in the system." },
-  { name: "FILTER_USER", module: "Account States", functionCall: "filterUser()", access: "Staff Required", description: "Search and retrieve user information by username or full name." },
 ];
 
 const ACCESS_TONE = { "Admin Only": "danger", "Staff Required": "warning", Public: "success" };
@@ -37,124 +36,83 @@ function UserManagementTabs({ active, onChange }) {
   return <TabGroup tabs={tabs} active={active} onChange={onChange} />;
 }
 
-/* ---------- Reusable 3-field filter bar (search + 2 selects) ---------- */
-function FilterBar({ search, setSearch, searchPlaceholder, filters }) {
-  return (
-    <Card>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="relative">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={searchPlaceholder} className="w-full border border-gray-300 rounded-md text-sm pl-9 pr-3 py-2.5" />
-        </div>
-        {filters.map((f) => (
-          <select key={f.label} value={f.value} onChange={(e) => f.onChange(e.target.value)} className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600">
-            <option value="">{f.label}</option>
-            {f.options.map((o) => <option key={o}>{o}</option>)}
-          </select>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
-function DeleteConfirmModal({ title, name, onClose, onConfirm }) {
-  return (
-    <Modal
-      title="Confirm Deletion"
-      onClose={onClose}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" icon={Trash2} onClick={() => { onConfirm(); onClose(); }}>{title}</Button></>}
-    >
-      <div className="text-center">
-        <div className="w-14 h-14 rounded-full bg-red-100 mx-auto flex items-center justify-center mb-4"><AlertTriangle className="text-red-500" size={26} /></div>
-        <p className="text-sm text-gray-500">Are you sure you want to delete <span className="font-semibold text-gray-800">{name}</span>? This action cannot be undone.</p>
-      </div>
-    </Modal>
-  );
-}
-
 /* ============================================================
-   TEAM MEMBERS TAB — createUser / getAllUser / filterUser
+   TAB 1 — Team Members  → API: /api/users
    ============================================================ */
-function UserModal({ user, roles, onClose, onSave }) {
+function UserModal({ user, roles, readOnly, onClose, onSave }) {
   const isEdit = !!user;
   const [name, setName] = useState(user?.name || "");
   const [username, setUsername] = useState(user?.username || "");
   const [email, setEmail] = useState(user?.email || "");
-  const [password, setPassword] = useState("");
   const [role, setRole] = useState(user?.role || "");
   const [status, setStatus] = useState(user?.status || "Active");
   const [modalStatus, setModalStatus] = useState(null);
 
   const handleSave = () => {
-    if (!name.trim() || !username.trim() || !role) { setModalStatus("error"); return; }
-    onSave({ ...user, name, username, email, role, status });
+    if (!name.trim() || !username.trim() || !role) return setModalStatus("error");
+    onSave({ ...user, name, username, email, role, status }); // TODO: POST /api/users or PUT /api/users/:username
     setModalStatus("success");
-  };
-
-  const handleCloseResult = () => {
-    const wasSuccess = modalStatus === "success";
-    setModalStatus(null);
-    if (wasSuccess) onClose();
   };
 
   return (
     <>
       <Modal
-        title={isEdit ? "Edit User" : "Create User Account"}
-        subtitle={isEdit ? `Username: ${user.username}` : "Allow administrators to create new user accounts with login credentials and assigned roles."}
+        title={readOnly ? "User Details" : isEdit ? "Edit User" : "Create User Account"}
+        subtitle={readOnly ? `@${username}` : "Create a new account with login credentials and an assigned role."}
         onClose={onClose}
-        footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={handleSave}>{isEdit ? "Save Changes" : "Create User"}</Button></>}
+        footer={
+          readOnly
+            ? <Button className="w-full" onClick={onClose}>Close</Button>
+            : <><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={handleSave}>{isEdit ? "Save Changes" : "Create User"}</Button></>
+        }
       >
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <FormField label="Full Name"><input type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></FormField>
+            <FormField label="Full Name">
+              {readOnly ? <p className="text-sm font-semibold text-gray-800">{name}</p> : <input type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />}
+            </FormField>
             <FormField label="Username">
-              <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} disabled={isEdit} className={isEdit ? disabledInputClass : inputClass} />
+              {readOnly ? <p className="text-sm text-gray-700">@{username}</p> : <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} disabled={isEdit} className={isEdit ? disabledInputClass : inputClass} />}
             </FormField>
           </div>
-          <FormField label="Email Address"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} /></FormField>
-          {!isEdit && (
-            <FormField label="Password"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Set initial login credentials" className={inputClass} /></FormField>
+          <FormField label="Email Address">
+            {readOnly ? <p className="text-sm text-gray-700">{email || "--"}</p> : <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />}
+          </FormField>
+          {!isEdit && !readOnly && (
+            <FormField label="Password"><input type="password" placeholder="Set initial login credentials" className={inputClass} /></FormField>
           )}
           <div className="grid grid-cols-2 gap-4">
             <FormField label="Assigned Role">
-              <select value={role} onChange={(e) => setRole(e.target.value)} className={`${inputClass} text-gray-600`}>
-                <option value="">Select Role</option>
-                {roles.map((r) => <option key={r.name}>{r.name}</option>)}
-              </select>
+              {readOnly ? <p className="text-sm text-gray-700">{role}</p> : (
+                <select value={role} onChange={(e) => setRole(e.target.value)} className={`${inputClass} text-gray-600`}>
+                  <option value="">Select Role</option>
+                  {roles.map((r) => <option key={r.name}>{r.name}</option>)}
+                </select>
+              )}
             </FormField>
             <FormField label="Status">
-              <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputClass} text-gray-600`}>
-                <option>Active</option><option>Inactive</option>
-              </select>
+              {readOnly ? <Badge tone={status === "Active" ? "success" : "neutral"}>{status}</Badge> : (
+                <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputClass} text-gray-600`}>
+                  <option>Active</option><option>Inactive</option>
+                </select>
+              )}
             </FormField>
           </div>
         </div>
       </Modal>
-      <ResultModal status={modalStatus} title="User Saved" successMessage={isEdit ? "The user has been updated." : "The new user account has been created."} errorMessage="Please fill in name, username, and role before saving." onClose={handleCloseResult} />
+      {!readOnly && (
+        <ResultModal status={modalStatus} title="User Saved" successMessage="Saved successfully." errorMessage="Fill in name, username, and role." onClose={() => { setModalStatus(null); if (modalStatus === "success") onClose(); }} />
+      )}
     </>
   );
 }
 
-function UserDetailModal({ user, onClose }) {
-  return (
-    <Modal title={user.name} subtitle={`@${user.username}`} onClose={onClose} footer={<Button className="w-full" onClick={onClose}>Close</Button>}>
-      <div className="space-y-3">
-        <div className="flex items-center justify-between text-sm border-b border-gray-100 pb-2"><span className="text-gray-500 flex items-center gap-2"><ShieldCheck size={14} /> Role</span><span className="font-semibold text-gray-800">{user.role}</span></div>
-        <div className="flex items-center justify-between text-sm border-b border-gray-100 pb-2"><span className="text-gray-500 flex items-center gap-2"><Mail size={14} /> Email</span><span className="font-semibold text-gray-800">{user.email}</span></div>
-        <div className="flex items-center justify-between text-sm"><span className="text-gray-500">Status</span><Badge tone={user.status === "Active" ? "success" : "neutral"}>{user.status}</Badge></div>
-      </div>
-    </Modal>
-  );
-}
-
 function MembersTab() {
-  const [users, setUsers] = useState(initialUsers);
+  const [users, setUsers] = useState(initialUsers); // TODO: fetch GET /api/users
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
-  const [userModal, setUserModal] = useState(null);
-  const [detailUser, setDetailUser] = useState(null);
+  const [modal, setModal] = useState(null); // null | "create" | { mode: "edit"|"view", user }
   const [deleteUser, setDeleteUser] = useState(null);
 
   const filtered = users.filter((u) =>
@@ -162,56 +120,47 @@ function MembersTab() {
     (!role || u.role === role) && (!status || u.status === status)
   );
 
-  const handleSave = (data) => {
-    setUsers((prev) => {
-      const exists = prev.some((u) => u.username === userModal?.username && userModal !== "create");
-      return exists ? prev.map((u) => (u.username === userModal.username ? data : u)) : [data, ...prev];
-    });
-  };
+  const handleSave = (data) => setUsers((prev) => {
+    const current = modal !== "create" && modal.mode === "edit" ? modal.user : null;
+    const exists = current && prev.some((u) => u.username === current.username);
+    return exists ? prev.map((u) => (u.username === current.username ? data : u)) : [data, ...prev];
+  });
 
   const columns = [
     { key: "name", label: "User", render: (u) => <div><p className="font-semibold text-gray-800">{u.name}</p><p className="text-xs text-gray-400">@{u.username}</p></div> },
     { key: "role", label: "Role" },
     { key: "email", label: "Email" },
     { key: "status", label: "Status", render: (u) => <Badge tone={u.status === "Active" ? "success" : "neutral"}>{u.status}</Badge> },
-    {
-      key: "actions", label: "Actions",
-      render: (u) => (
-        <div className="flex items-center gap-3">
-          <button onClick={() => setDetailUser(u)} className="text-xs font-semibold text-blue-900 hover:underline">View</button>
-          <button onClick={() => setUserModal(u)} className="text-blue-900 hover:text-blue-700"><Pencil size={15} /></button>
-          <button onClick={() => setDeleteUser(u)} className="text-red-500 hover:text-red-600"><Trash2 size={15} /></button>
-        </div>
-      ),
-    },
+    { key: "actions", label: "Actions", render: (u) => (
+      <div className="flex items-center gap-3">
+        <button onClick={() => setModal({ mode: "view", user: u })} className="text-gray-500 hover:text-gray-700" title="View"><Eye size={15} /></button>
+        <button onClick={() => setModal({ mode: "edit", user: u })} className="text-blue-900 hover:text-blue-700" title="Edit"><Pencil size={15} /></button>
+        <button onClick={() => setDeleteUser(u)} className="text-red-500 hover:text-red-600" title="Delete"><Trash2 size={15} /></button>
+      </div>
+    )},
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h3 className="text-lg font-bold text-gray-900">Team Members</h3><p className="text-sm text-gray-500">Manage user accounts and assigned roles.</p></div>
-        <Button icon={Plus} onClick={() => setUserModal("create")}>Add User</Button>
+        <h3 className="text-lg font-bold text-gray-900">Team Members</h3>
+        <Button icon={Plus} onClick={() => setModal("create")}>Add User</Button>
       </div>
-
-      <FilterBar
-        search={search} setSearch={setSearch} searchPlaceholder="Search by name or username..."
-        filters={[
-          { label: "All Roles", value: role, onChange: setRole, options: initialRoles.map((r) => r.name) },
-          { label: "All Statuses", value: status, onChange: setStatus, options: ["Active", "Inactive"] },
-        ]}
-      />
-
-      <DataTable columns={columns} rows={filtered} rowKey="username" emptyText="No users match your filters." footer={<p className="text-xs text-gray-500">Showing {filtered.length} of {users.length} users</p>} />
-
-      {userModal && <UserModal user={userModal === "create" ? null : userModal} roles={initialRoles} onClose={() => setUserModal(null)} onSave={handleSave} />}
-      {detailUser && <UserDetailModal user={detailUser} onClose={() => setDetailUser(null)} />}
+      <FilterBar search={search} setSearch={setSearch} searchPlaceholder="Search by name or username..." filters={[
+        { label: "All Roles", value: role, onChange: setRole, options: initialRoles.map((r) => r.name) },
+        { label: "All Statuses", value: status, onChange: setStatus, options: ["Active", "Inactive"] },
+      ]} />
+      <DataTable columns={columns} rows={filtered} rowKey="username" emptyText="No users found." footer={<p className="text-xs text-gray-500">Showing {filtered.length} of {users.length} users</p>} />
+      {modal && (
+        <UserModal user={modal === "create" ? null : modal.user} roles={initialRoles} readOnly={modal !== "create" && modal.mode === "view"} onClose={() => setModal(null)} onSave={handleSave} />
+      )}
       {deleteUser && <DeleteConfirmModal title="Delete User" name={deleteUser.name} onClose={() => setDeleteUser(null)} onConfirm={() => setUsers((prev) => prev.filter((u) => u.username !== deleteUser.username))} />}
     </div>
   );
 }
 
 /* ============================================================
-   ROLE MANAGER TAB — createRole / updateRole / deleteRole
+   TAB 2 — Role Manager  → API: /api/roles
    ============================================================ */
 const PERMISSION_GROUPS = [
   { title: "Data Access & Analysis", permissions: ["READ_ALL", "WRITE_INVENTORY", "EXPORT_CSV", "DELETE_RECORDS"] },
@@ -219,7 +168,7 @@ const PERMISSION_GROUPS = [
   { title: "Enterprise System Config", permissions: ["VIEW_LOGS", "API_ACCESS"] },
 ];
 
-function RoleModal({ role, onClose, onSave }) {
+function RoleModal({ role, readOnly, onClose, onSave }) {
   const isEdit = !!role;
   const [name, setName] = useState(role?.name || "");
   const [description, setDescription] = useState(role?.description || "");
@@ -230,36 +179,40 @@ function RoleModal({ role, onClose, onSave }) {
   const toggle = (key) => setPermissions((prev) => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
 
   const handleSave = () => {
-    if (!name.trim()) { setModalStatus("error"); return; }
-    onSave({ ...role, name, description, status, permissions: Array.from(permissions) });
+    if (!name.trim()) return setModalStatus("error");
+    onSave({ ...role, name, description, status, permissions: Array.from(permissions) }); // TODO: POST /api/roles or PUT /api/roles/:name
     setModalStatus("success");
-  };
-
-  const handleCloseResult = () => {
-    const wasSuccess = modalStatus === "success";
-    setModalStatus(null);
-    if (wasSuccess) onClose();
   };
 
   return (
     <>
       <Modal
-        title={isEdit ? "Edit Role" : "Create New Role"}
-        subtitle="Define access permissions for this role."
+        title={readOnly ? "Role Details" : isEdit ? "Edit Role" : "Create New Role"}
+        subtitle={readOnly ? name : "Define access permissions for this role."}
         maxWidth="max-w-2xl"
         onClose={onClose}
-        footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={handleSave}>{isEdit ? "Save Changes" : "Save Role"}</Button></>}
+        footer={
+          readOnly
+            ? <Button className="w-full" onClick={onClose}>Close</Button>
+            : <><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={handleSave}>{isEdit ? "Save Changes" : "Save Role"}</Button></>
+        }
       >
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <FormField label="Role Name"><input type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></FormField>
+            <FormField label="Role Name">
+              {readOnly ? <p className="text-sm font-semibold text-gray-800">{name}</p> : <input type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />}
+            </FormField>
             <FormField label="Status">
-              <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputClass} text-gray-600`}>
-                <option>Active</option><option>Inactive</option>
-              </select>
+              {readOnly ? <Badge tone={status === "Active" ? "success" : "neutral"}>{status}</Badge> : (
+                <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputClass} text-gray-600`}>
+                  <option>Active</option><option>Inactive</option>
+                </select>
+              )}
             </FormField>
           </div>
-          <FormField label="Description"><textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className={`${inputClass} resize-none`} /></FormField>
+          <FormField label="Description">
+            {readOnly ? <p className="text-sm text-gray-700">{description || "--"}</p> : <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className={`${inputClass} resize-none`} />}
+          </FormField>
 
           <div>
             <p className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase mb-2">Permissions</p>
@@ -269,10 +222,14 @@ function RoleModal({ role, onClose, onSave }) {
                   <p className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">{g.title}</p>
                   <div className="flex flex-wrap gap-2">
                     {g.permissions.map((p) => (
-                      <label key={p} className="flex items-center gap-1.5 text-xs border border-gray-200 rounded-md px-2.5 py-1.5 cursor-pointer hover:bg-gray-50">
-                        <input type="checkbox" checked={permissions.has(p)} onChange={() => toggle(p)} />
-                        {p}
-                      </label>
+                      readOnly ? (
+                        permissions.has(p) && <Badge key={p} tone="info">{p}</Badge>
+                      ) : (
+                        <label key={p} className="flex items-center gap-1.5 text-xs border border-gray-200 rounded-md px-2.5 py-1.5 cursor-pointer hover:bg-gray-50">
+                          <input type="checkbox" checked={permissions.has(p)} onChange={() => toggle(p)} />
+                          {p}
+                        </label>
+                      )
                     ))}
                   </div>
                 </div>
@@ -281,68 +238,64 @@ function RoleModal({ role, onClose, onSave }) {
           </div>
         </div>
       </Modal>
-      <ResultModal status={modalStatus} title="Role Saved" successMessage={isEdit ? "The role has been updated." : "The new role has been created."} errorMessage="Please enter a role name before saving." onClose={handleCloseResult} />
+      {!readOnly && (
+        <ResultModal status={modalStatus} title="Role Saved" successMessage="Saved successfully." errorMessage="Enter a role name." onClose={() => { setModalStatus(null); if (modalStatus === "success") onClose(); }} />
+      )}
     </>
   );
 }
 
 function RolesTab() {
-  const [roles, setRoles] = useState(initialRoles);
+  const [roles, setRoles] = useState(initialRoles); // TODO: fetch GET /api/roles
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [roleModal, setRoleModal] = useState(null);
+  const [modal, setModal] = useState(null); // null | "create" | { mode: "edit"|"view", role }
   const [deleteRole, setDeleteRole] = useState(null);
 
   const filtered = roles.filter((r) => r.name.toLowerCase().includes(search.toLowerCase()) && (!status || r.status === status));
 
-  const handleSave = (data) => {
-    setRoles((prev) => {
-      const exists = prev.some((r) => r.name === roleModal?.name && roleModal !== "create");
-      return exists ? prev.map((r) => (r.name === roleModal.name ? { ...r, ...data } : r)) : [{ users: 0, ...data }, ...prev];
-    });
-  };
+  const handleSave = (data) => setRoles((prev) => {
+    const current = modal !== "create" && modal.mode === "edit" ? modal.role : null;
+    const exists = current && prev.some((r) => r.name === current.name);
+    return exists ? prev.map((r) => (r.name === current.name ? { ...r, ...data } : r)) : [{ users: 0, ...data }, ...prev];
+  });
 
   const columns = [
     { key: "name", label: "Role Name", render: (r) => <span className="font-semibold text-gray-800">{r.name}</span> },
-    { key: "description", label: "Description", render: (r) => <span className="text-gray-500">{r.description}</span> },
+    { key: "description", label: "Description" },
     { key: "users", label: "Users" },
     { key: "status", label: "Status", render: (r) => <Badge tone={r.status === "Active" ? "success" : "neutral"}>{r.status}</Badge> },
-    {
-      key: "actions", label: "Actions",
-      render: (r) => (
-        <div className="flex items-center gap-3">
-          <button onClick={() => setRoleModal(r)} className="text-blue-900 hover:text-blue-700"><Pencil size={15} /></button>
-          <button onClick={() => setDeleteRole(r)} className="text-red-500 hover:text-red-600"><Trash2 size={15} /></button>
-        </div>
-      ),
-    },
+    { key: "actions", label: "Actions", render: (r) => (
+      <div className="flex items-center gap-3">
+        <button onClick={() => setModal({ mode: "view", role: r })} className="text-gray-500 hover:text-gray-700" title="View"><Eye size={15} /></button>
+        <button onClick={() => setModal({ mode: "edit", role: r })} className="text-blue-900 hover:text-blue-700" title="Edit"><Pencil size={15} /></button>
+        <button onClick={() => setDeleteRole(r)} className="text-red-500 hover:text-red-600" title="Delete"><Trash2 size={15} /></button>
+      </div>
+    )},
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div><h3 className="text-lg font-bold text-gray-900">Role Manager</h3><p className="text-sm text-gray-500">Define custom permission sets and manage system roles.</p></div>
-        <Button icon={Plus} onClick={() => setRoleModal("create")}>Create Role</Button>
+        <h3 className="text-lg font-bold text-gray-900">Role Manager</h3>
+        <Button icon={Plus} onClick={() => setModal("create")}>Create Role</Button>
       </div>
-
-      <FilterBar
-        search={search} setSearch={setSearch} searchPlaceholder="Search by role name..."
-        filters={[{ label: "All Statuses", value: status, onChange: setStatus, options: ["Active", "Inactive"] }]}
-      />
-
-      <DataTable columns={columns} rows={filtered} rowKey="name" emptyText="No roles match your filters." />
-
-      {roleModal && <RoleModal role={roleModal === "create" ? null : roleModal} onClose={() => setRoleModal(null)} onSave={handleSave} />}
+      <FilterBar search={search} setSearch={setSearch} searchPlaceholder="Search by role name..." filters={[
+        { label: "All Statuses", value: status, onChange: setStatus, options: ["Active", "Inactive"] },
+      ]} />
+      <DataTable columns={columns} rows={filtered} rowKey="name" emptyText="No roles found." />
+      {modal && (
+        <RoleModal role={modal === "create" ? null : modal.role} readOnly={modal !== "create" && modal.mode === "view"} onClose={() => setModal(null)} onSave={handleSave} />
+      )}
       {deleteRole && <DeleteConfirmModal title="Delete Role" name={deleteRole.name} onClose={() => setDeleteRole(null)} onConfirm={() => setRoles((prev) => prev.filter((r) => r.name !== deleteRole.name))} />}
     </div>
   );
 }
 
 /* ============================================================
-   VIEW ALL PERMISSIONS TAB — viewAllPermission()
+   TAB 3 — View All Permissions  → API: /api/permissions
    ============================================================ */
-function PermissionModal({ permission, onClose, onSave }) {
-  const isEdit = !!permission;
+function PermissionModal({ permission, readOnly, onClose, onSave }) {
   const [name, setName] = useState(permission?.name || "");
   const [module, setModule] = useState(permission?.module || "");
   const [functionCall, setFunctionCall] = useState(permission?.functionCall || "");
@@ -351,70 +304,65 @@ function PermissionModal({ permission, onClose, onSave }) {
   const [modalStatus, setModalStatus] = useState(null);
 
   const handleSave = () => {
-    if (!name.trim()) { setModalStatus("error"); return; }
-    onSave({ ...permission, name, module, functionCall, description, access });
+    if (!name.trim()) return setModalStatus("error");
+    onSave({ ...permission, name, module, functionCall, description, access }); // TODO: POST/PUT /api/permissions
     setModalStatus("success");
-  };
-
-  const handleCloseResult = () => {
-    const wasSuccess = modalStatus === "success";
-    setModalStatus(null);
-    if (wasSuccess) onClose();
   };
 
   return (
     <>
       <Modal
-        title={isEdit ? "Edit System Permission" : "Add Permission"}
-        subtitle="Modify access control parameters for atomic system functions."
+        title={readOnly ? "Permission Details" : permission ? "Edit System Permission" : "Add Permission"}
+        subtitle={readOnly ? "Access control parameters for this atomic system function." : "Modify access control parameters for atomic system functions."}
         onClose={onClose}
-        footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={handleSave}>Save Changes</Button></>}
+        footer={
+          readOnly
+            ? <Button className="w-full" onClick={onClose}>Close</Button>
+            : <><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={handleSave}>Save Changes</Button></>
+        }
       >
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <FormField label="Permission Name"><input type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} /></FormField>
+            <FormField label="Permission Name">
+              {readOnly ? <p className="text-sm font-semibold text-gray-800">{name}</p> : <input type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />}
+            </FormField>
             <FormField label="Module Scope">
-              <select value={module} onChange={(e) => setModule(e.target.value)} className={`${inputClass} text-gray-600`}>
-                <option value="">Select Module</option>
-                <option>Authentication</option><option>RBAC</option><option>Account States</option><option>Inventory</option>
-              </select>
+              {readOnly ? <Badge tone="info">{module}</Badge> : (
+                <select value={module} onChange={(e) => setModule(e.target.value)} className={`${inputClass} text-gray-600`}>
+                  <option value="">Select Module</option>
+                  <option>Authentication</option><option>RBAC</option><option>Account States</option>
+                </select>
+              )}
             </FormField>
           </div>
           <FormField label="Function Call">
-            <input type="text" value={functionCall} onChange={(e) => setFunctionCall(e.target.value)} placeholder="e.g. createUser()" className={`${inputClass} font-mono`} />
+            {readOnly ? <p className="text-sm font-mono text-gray-700">{functionCall}</p> : <input type="text" value={functionCall} onChange={(e) => setFunctionCall(e.target.value)} className={`${inputClass} font-mono`} />}
           </FormField>
           <FormField label="Description">
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={`${inputClass} resize-none`} />
+            {readOnly ? <p className="text-sm text-gray-700">{description}</p> : <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={`${inputClass} resize-none`} />}
           </FormField>
-          <FormField label="Target Access Level">
-            <div className="flex gap-2">
-              {["Admin Only", "Public Access", "Staff Required"].map((level) => {
-                const key = level.replace(" Access", "");
-                return (
-                  <button
-                    key={level}
-                    onClick={() => setAccess(key)}
-                    className={`flex-1 py-2 rounded-md text-sm font-semibold border ${access === key ? "bg-blue-900 text-white border-blue-900" : "border-gray-300 text-gray-600"}`}
-                  >
-                    {level}
-                  </button>
-                );
-              })}
-            </div>
+          <FormField label="Access Level">
+            {readOnly ? <Badge tone={ACCESS_TONE[access]}>{access}</Badge> : (
+              <select value={access} onChange={(e) => setAccess(e.target.value)} className={`${inputClass} text-gray-600`}>
+                <option>Admin Only</option><option>Public</option><option>Staff Required</option>
+              </select>
+            )}
           </FormField>
         </div>
       </Modal>
-      <ResultModal status={modalStatus} title="Permission Saved" successMessage="The permission has been updated." errorMessage="Please enter a permission name before saving." onClose={handleCloseResult} />
+      {!readOnly && (
+        <ResultModal status={modalStatus} title="Permission Saved" successMessage="Saved successfully." errorMessage="Enter a permission name." onClose={() => { setModalStatus(null); if (modalStatus === "success") onClose(); }} />
+      )}
     </>
   );
 }
 
 function PermissionsTab() {
-  const [permissions, setPermissions] = useState(initialPermissions);
+  const [permissions, setPermissions] = useState(initialPermissions); // TODO: fetch GET /api/permissions
   const [search, setSearch] = useState("");
   const [module, setModule] = useState("");
   const [access, setAccess] = useState("");
-  const [permModal, setPermModal] = useState(null);
+  const [modal, setModal] = useState(null); // null | "create" | { mode: "edit"|"view", permission }
   const [deletePerm, setDeletePerm] = useState(null);
 
   const filtered = permissions.filter((p) =>
@@ -422,48 +370,40 @@ function PermissionsTab() {
     (!module || p.module === module) && (!access || p.access === access)
   );
 
-  const handleSave = (data) => {
-    setPermissions((prev) => {
-      const exists = prev.some((p) => p.name === permModal?.name && permModal !== "create");
-      return exists ? prev.map((p) => (p.name === permModal.name ? data : p)) : [data, ...prev];
-    });
-  };
+  const handleSave = (data) => setPermissions((prev) => {
+    const current = modal !== "create" && modal.mode === "edit" ? modal.permission : null;
+    const exists = current && prev.some((p) => p.name === current.name);
+    return exists ? prev.map((p) => (p.name === current.name ? data : p)) : [data, ...prev];
+  });
 
   const columns = [
     { key: "name", label: "Permission Name", render: (p) => <span className="font-semibold text-blue-900">{p.name}</span> },
-    { key: "module", label: "Module Scope", render: (p) => <Badge tone="info">{p.module}</Badge> },
-    { key: "functionCall", label: "Function Call", render: (p) => <span className="font-mono text-xs text-gray-600">{p.functionCall}</span> },
-    { key: "access", label: "Access Level", render: (p) => <Badge tone={ACCESS_TONE[p.access]}>{p.access}</Badge> },
-    { key: "description", label: "Description", render: (p) => <span className="text-gray-500 text-xs">{p.description}</span> },
-    {
-      key: "actions", label: "Actions",
-      render: (p) => (
-        <div className="flex items-center gap-3">
-          <button onClick={() => setPermModal(p)} className="text-blue-900 hover:text-blue-700"><Pencil size={15} /></button>
-          <button onClick={() => setDeletePerm(p)} className="text-red-500 hover:text-red-600"><Trash2 size={15} /></button>
-        </div>
-      ),
-    },
+    { key: "module", label: "Module", render: (p) => <Badge tone="info">{p.module}</Badge> },
+    { key: "functionCall", label: "Function Call", render: (p) => <span className="font-mono text-xs">{p.functionCall}</span> },
+    { key: "access", label: "Access", render: (p) => <Badge tone={ACCESS_TONE[p.access]}>{p.access}</Badge> },
+    { key: "actions", label: "Actions", render: (p) => (
+      <div className="flex items-center gap-3">
+        <button onClick={() => setModal({ mode: "view", permission: p })} className="text-gray-500 hover:text-gray-700" title="View"><Eye size={15} /></button>
+        <button onClick={() => setModal({ mode: "edit", permission: p })} className="text-blue-900 hover:text-blue-700" title="Edit"><Pencil size={15} /></button>
+        <button onClick={() => setDeletePerm(p)} className="text-red-500 hover:text-red-600" title="Delete"><Trash2 size={15} /></button>
+      </div>
+    )},
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div><h3 className="text-lg font-bold text-gray-900">View All Permissions</h3><p className="text-sm text-gray-500">Displaying {filtered.length} atomic actions.</p></div>
-        <Button icon={Plus} onClick={() => setPermModal("create")}>Add Permission</Button>
+        <Button icon={Plus} onClick={() => setModal("create")}>Add Permission</Button>
       </div>
-
-      <FilterBar
-        search={search} setSearch={setSearch} searchPlaceholder="Search function or module..."
-        filters={[
-          { label: "All Modules", value: module, onChange: setModule, options: [...new Set(initialPermissions.map((p) => p.module))] },
-          { label: "All Access Levels", value: access, onChange: setAccess, options: ["Admin Only", "Public", "Staff Required"] },
-        ]}
-      />
-
-      <DataTable columns={columns} rows={filtered} rowKey="name" emptyText="No permissions match your filters." />
-
-      {permModal && <PermissionModal permission={permModal === "create" ? null : permModal} onClose={() => setPermModal(null)} onSave={handleSave} />}
+      <FilterBar search={search} setSearch={setSearch} searchPlaceholder="Search function or module..." filters={[
+        { label: "All Modules", value: module, onChange: setModule, options: [...new Set(initialPermissions.map((p) => p.module))] },
+        { label: "All Access Levels", value: access, onChange: setAccess, options: ["Admin Only", "Public", "Staff Required"] },
+      ]} />
+      <DataTable columns={columns} rows={filtered} rowKey="name" emptyText="No permissions found." />
+      {modal && (
+        <PermissionModal permission={modal === "create" ? null : modal.permission} readOnly={modal !== "create" && modal.mode === "view"} onClose={() => setModal(null)} onSave={handleSave} />
+      )}
       {deletePerm && <DeleteConfirmModal title="Delete Permission" name={deletePerm.name} onClose={() => setDeletePerm(null)} onConfirm={() => setPermissions((prev) => prev.filter((p) => p.name !== deletePerm.name))} />}
     </div>
   );
@@ -474,7 +414,6 @@ function PermissionsTab() {
    ============================================================ */
 export default function UserManagement() {
   const [activeTab, setActiveTab] = useState("members");
-
   return (
     <>
       <PageHeader title="User Management" subtitle="Manage team members, roles, and system permissions." />
