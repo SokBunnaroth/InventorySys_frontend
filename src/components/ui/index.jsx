@@ -24,7 +24,9 @@ export function PageHeader({ title, subtitle, accent, action }) {
    ============================================================ */
 export function Card({ children, className = "", noPadding = false }) {
   return (
-    <div className={`bg-white rounded-lg border border-gray-200 ${noPadding ? "" : "p-5"} ${className}`}>
+    <div
+      className={`bg-white rounded-lg border border-gray-200 ${noPadding ? "" : "p-5"} ${className}`}
+    >
       {children}
     </div>
   );
@@ -45,7 +47,9 @@ const BADGE_TONES = {
 
 export function Badge({ tone = "neutral", children }) {
   return (
-    <span className={`text-[11px] font-semibold px-2 py-1 rounded ${BADGE_TONES[tone]}`}>
+    <span
+      className={`text-[11px] font-semibold px-2 py-1 rounded ${BADGE_TONES[tone]}`}
+    >
       {children}
     </span>
   );
@@ -60,7 +64,13 @@ const BUTTON_VARIANTS = {
   danger: "bg-red-500 text-white hover:bg-red-600",
 };
 
-export function Button({ variant = "primary", icon: Icon, className = "", children, ...props }) {
+export function Button({
+  variant = "primary",
+  icon: Icon,
+  className = "",
+  children,
+  ...props
+}) {
   return (
     <button
       className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold transition-colors whitespace-nowrap ${BUTTON_VARIANTS[variant]} ${className}`}
@@ -100,7 +110,21 @@ export function TabGroup({ tabs, active, onChange }) {
    DataTable — headers + rows + empty state, one implementation.
    columns: [{ key, label, render?(row) }]
    ============================================================ */
-export function DataTable({ columns, rows, rowKey = "id", footer, emptyText = "No records found." }) {
+export function DataTable({
+  columns,
+  rows,
+  rowKey = "id",
+  footer,
+  emptyText = "No records found.",
+}) {
+  // Helper function to resolve key flexibly
+  const getRowKey = (row, index) => {
+    if (typeof rowKey === "function") {
+      return rowKey(row) ?? index;
+    }
+    return row[rowKey] ?? row.user_id ?? row.id ?? row.username ?? index;
+  };
+
   return (
     <Card noPadding className="overflow-hidden">
       <div className="overflow-x-auto">
@@ -108,7 +132,10 @@ export function DataTable({ columns, rows, rowKey = "id", footer, emptyText = "N
           <thead>
             <tr className="text-[11px] text-gray-400 uppercase tracking-wide border-b border-gray-200">
               {columns.map((col) => (
-                <th key={col.key} className="text-left font-semibold px-5 py-3 whitespace-nowrap">
+                <th
+                  key={col.key}
+                  className="text-left font-semibold px-5 py-3 whitespace-nowrap"
+                >
                   {col.label}
                 </th>
               ))}
@@ -117,13 +144,19 @@ export function DataTable({ columns, rows, rowKey = "id", footer, emptyText = "N
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="text-center text-sm text-gray-400 py-10">
+                <td
+                  colSpan={columns.length}
+                  className="text-center text-sm text-gray-400 py-10"
+                >
                   {emptyText}
                 </td>
               </tr>
             ) : (
-              rows.map((row) => (
-                <tr key={row[rowKey]} className="border-b border-gray-100 last:border-0">
+              rows.map((row, index) => (
+                <tr
+                  key={getRowKey(row, index)}
+                  className="border-b border-gray-100 last:border-0"
+                >
                   {columns.map((col) => (
                     <td key={col.key} className="px-5 py-3 text-gray-700">
                       {col.render ? col.render(row) : row[col.key]}
@@ -135,7 +168,9 @@ export function DataTable({ columns, rows, rowKey = "id", footer, emptyText = "N
           </tbody>
         </table>
       </div>
-      {footer && <div className="px-5 py-3 border-t border-gray-200">{footer}</div>}
+      {footer && (
+        <div className="px-5 py-3 border-t border-gray-200">{footer}</div>
+      )}
     </Card>
   );
 }
@@ -145,17 +180,33 @@ export function DataTable({ columns, rows, rowKey = "id", footer, emptyText = "N
    Pass title, optional subtitle, children (form fields), and
    footer (action buttons).
    ============================================================ */
-export function Modal({ title, subtitle, onClose, children, footer, maxWidth = "max-w-lg" }) {
+export function Modal({
+  title,
+  subtitle,
+  onClose,
+  children,
+  footer,
+  maxWidth = "max-w-lg",
+}) {
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
-      <div className={`bg-white rounded-xl w-full ${maxWidth} p-6 relative max-h-[90vh] overflow-y-auto`}>
-        <button onClick={onClose} className="absolute top-5 right-5 text-gray-400 hover:text-gray-600">
+      <div
+        className={`bg-white rounded-xl w-full ${maxWidth} p-6 relative max-h-[90vh] overflow-y-auto`}
+      >
+        <button
+          onClick={onClose}
+          className="absolute top-5 right-5 text-gray-400 hover:text-gray-600"
+        >
           <X size={20} />
         </button>
         <h3 className="text-lg font-bold text-gray-900">{title}</h3>
         {subtitle && <p className="text-sm text-gray-500 mt-1">{subtitle}</p>}
         <div className="mt-5">{children}</div>
-        {footer && <div className="flex flex-col sm:flex-row justify-end gap-3 mt-6">{footer}</div>}
+        {footer && (
+          <div className="flex flex-col sm:flex-row justify-end gap-3 mt-6">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -167,14 +218,18 @@ export function Modal({ title, subtitle, onClose, children, footer, maxWidth = "
 export function FormField({ label, children }) {
   return (
     <div>
-      <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">{label}</label>
+      <label className="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">
+        {label}
+      </label>
       <div className="mt-1">{children}</div>
     </div>
   );
 }
 
-export const inputClass = "w-full border border-gray-300 rounded-md text-sm px-3 py-2.5";
-export const disabledInputClass = "w-full border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 text-gray-400";
+export const inputClass =
+  "w-full border border-gray-300 rounded-md text-sm px-3 py-2.5";
+export const disabledInputClass =
+  "w-full border border-gray-200 bg-gray-50 rounded-md text-sm px-3 py-2.5 text-gray-400";
 
 /* ============================================================
    Toggle — on/off switch used by status fields.
@@ -199,17 +254,33 @@ export function Toggle({ checked, onChange }) {
    ResultModal — the one success/fail popup used after every
    Save/Delete/Process action across the whole app.
    ============================================================ */
-export function ResultModal({ status, title = "Saved", successMessage, errorMessage, onClose }) {
+export function ResultModal({
+  status,
+  title = "Saved",
+  successMessage,
+  errorMessage,
+  onClose,
+}) {
   if (!status) return null;
   const isSuccess = status === "success";
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[60] px-4">
       <div className="bg-white rounded-xl p-8 w-full max-w-sm text-center shadow-xl">
-        <div className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-4 ${isSuccess ? "bg-emerald-100" : "bg-red-100"}`}>
-          {isSuccess ? <Check className="text-emerald-500" size={28} /> : <X className="text-red-500" size={28} />}
+        <div
+          className={`w-14 h-14 rounded-full mx-auto flex items-center justify-center mb-4 ${isSuccess ? "bg-emerald-100" : "bg-red-100"}`}
+        >
+          {isSuccess ? (
+            <Check className="text-emerald-500" size={28} />
+          ) : (
+            <X className="text-red-500" size={28} />
+          )}
         </div>
-        <h3 className="text-lg font-bold text-gray-900">{isSuccess ? `${title} Successfully` : `${title} Failed`}</h3>
-        <p className="text-sm text-gray-500 mt-2">{isSuccess ? successMessage : errorMessage}</p>
+        <h3 className="text-lg font-bold text-gray-900">
+          {isSuccess ? `${title} Successfully` : `${title} Failed`}
+        </h3>
+        <p className="text-sm text-gray-500 mt-2">
+          {isSuccess ? successMessage : errorMessage}
+        </p>
         <button
           onClick={onClose}
           className={`w-full mt-6 py-2.5 rounded-md text-sm font-semibold text-white ${isSuccess ? "bg-blue-900 hover:bg-blue-800" : "bg-gray-900 hover:bg-gray-800"}`}
@@ -225,12 +296,20 @@ export function ResultModal({ status, title = "Saved", successMessage, errorMess
    FilterBar — search + up to 2 dropdown filters, one row.
    Used by every module's list view (Product, User, Purchasing).
    ============================================================ */
-export function FilterBar({ search, setSearch, searchPlaceholder, filters = [] }) {
+export function FilterBar({
+  search,
+  setSearch,
+  searchPlaceholder,
+  filters = [],
+}) {
   return (
     <Card>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="relative">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <Search
+            size={15}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+          />
           <input
             type="text"
             value={search}
@@ -240,16 +319,36 @@ export function FilterBar({ search, setSearch, searchPlaceholder, filters = [] }
           />
         </div>
         {filters.map((f) => (
-          <select key={f.label} value={f.value} onChange={(e) => f.onChange(e.target.value)} className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600">
+          <select
+            key={f.label}
+            value={f.value}
+            onChange={(e) => f.onChange(e.target.value)}
+            className="border border-gray-300 rounded-md text-sm px-3 py-2.5 text-gray-600"
+          >
             <option value="">{f.label}</option>
-            {f.options.map((o) => <option key={o}>{o}</option>)}
+            {f.options.map((o, idx) => {
+              // Extract value, label, and unique key whether 'o' is an object or a string
+              const val =
+                typeof o === "object" ? o.role_name || o.name || o.value : o;
+              const label =
+                typeof o === "object" ? o.role_name || o.name || o.label : o;
+              const key =
+                typeof o === "object"
+                  ? o.role_id || o.id || `${val}-${idx}`
+                  : `${o}-${idx}`;
+
+              return (
+                <option key={key} value={val}>
+                  {label}
+                </option>
+              );
+            })}
           </select>
         ))}
       </div>
     </Card>
   );
 }
-
 /* ============================================================
    DeleteConfirmModal — generic "are you sure" dialog used by
    every module's delete action.
@@ -261,8 +360,19 @@ export function DeleteConfirmModal({ title, name, onClose, onConfirm }) {
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" icon={Trash2} onClick={() => { onConfirm(); onClose(); }}>{title}</Button>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            icon={Trash2}
+            onClick={() => {
+              onConfirm();
+              onClose();
+            }}
+          >
+            {title}
+          </Button>
         </>
       }
     >
@@ -271,7 +381,9 @@ export function DeleteConfirmModal({ title, name, onClose, onConfirm }) {
           <AlertTriangle className="text-red-500" size={26} />
         </div>
         <p className="text-sm text-gray-500">
-          Are you sure you want to delete <span className="font-semibold text-gray-800">{name}</span>? This action cannot be undone.
+          Are you sure you want to delete{" "}
+          <span className="font-semibold text-gray-800">{name}</span>? This
+          action cannot be undone.
         </p>
       </div>
     </Modal>
